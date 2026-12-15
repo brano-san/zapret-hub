@@ -16,6 +16,21 @@ pub enum Theme {
     Dark,
 }
 
+/// What the hub does about its own new releases (`update`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateMode {
+    /// Never asks GitHub.
+    Off,
+    /// Checks and says so; the user installs.
+    Notify,
+    /// Checks and installs while nothing runs, then starts again.
+    #[default]
+    Auto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(default)]
 pub struct Settings {
@@ -51,6 +66,8 @@ pub struct Settings {
     pub tg_ws_secret: String,
     /// Extra flags after `--secret`, e.g. `--dc-ip 2:149.154.167.220`.
     pub tg_ws_args: String,
+    /// The hub's own updates.
+    pub updates: UpdateMode,
 }
 
 impl Default for Settings {
@@ -72,6 +89,7 @@ impl Default for Settings {
             tg_ws_port: 1443,
             tg_ws_secret: String::new(),
             tg_ws_args: String::new(),
+            updates: UpdateMode::Auto,
         }
     }
 }
@@ -268,14 +286,13 @@ mod tests {
             tg_ws_port: 1444,
             tg_ws_secret: "ab".repeat(16),
             tg_ws_args: "--dc-ip 2:149.154.167.220".into(),
+            updates: UpdateMode::Notify,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).unwrap(), settings);
-        assert!(
-            std::fs::read_to_string(&path)
-                .unwrap()
-                .contains("theme = \"dark\"")
-        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("theme = \"dark\""), "{text}");
+        assert!(text.contains("updates = \"notify\""), "{text}");
     }
 
     #[test]

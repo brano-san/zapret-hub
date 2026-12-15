@@ -22,11 +22,11 @@ use zapret::service::{QuickCheck, active};
 use crate::actions::{self, state as app};
 use crate::dto::{
     Candidates, Detected, DownloadProgress, Exclusions, FolderKind, LiveRun, Notice, Overview,
-    TgWsStatus,
+    TgWsStatus, UpdateStatus,
 };
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{routing, texts, tgws, window};
+use crate::{routing, texts, tgws, update, window};
 
 type Answer<T> = Result<T, String>;
 
@@ -523,6 +523,27 @@ pub async fn save_exclusions(handle: AppHandle, exclusions: Exclusions) -> Answe
 #[specta::specta]
 pub async fn tg_ws_status(handle: AppHandle) -> Answer<TgWsStatus> {
     blocking(move || Ok(tgws::status(&handle))).await
+}
+
+/// What the last update check found; no network.
+#[tauri::command]
+#[specta::specta]
+pub fn update_status() -> UpdateStatus {
+    update::status()
+}
+
+/// Asks GitHub for the hub's latest release.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_update(handle: AppHandle) -> Answer<UpdateStatus> {
+    blocking(move || update::check(&handle)).await
+}
+
+/// The latest release over this hub; the hub then restarts into it.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update(handle: AppHandle) -> Answer<UpdateStatus> {
+    blocking(move || update::install(&handle)).await
 }
 
 /// The latest TG WS Proxy release over the installed one.

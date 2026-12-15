@@ -219,6 +219,20 @@ pub const ROUTER_FAILED: &str = "Маршрутизация не включил�
 pub const SERVICE_RAISE_FAILED: &str = "Служба zapret2 не запустилась после загрузки";
 
 pub const TG_WS_RAISE_FAILED: &str = "TG WS Proxy не запустился";
+
+pub const UPDATE_AVAILABLE: &str = "Доступно обновление Zapret Hub";
+
+pub fn update_available(version: &str) -> String {
+    format!("Версия {version}: «Настройки» → «О программе» → «Обновить».")
+}
+
+pub const UPDATE_FAILED: &str = "Обновление Zapret Hub не установилось";
+
+pub const UPDATED: &str = "Zapret Hub обновлён";
+
+pub fn updated(version: &str) -> String {
+    format!("Теперь версия {version}. Что нового — в CHANGELOG на странице релиза.")
+}
 pub const PROXY_DOWN: &str = "Прокси недоступен, трафик идёт напрямую";
 
 /// Windows cuts a tray tooltip at 127 characters: short lines, the strategy's name last, so a long

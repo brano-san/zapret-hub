@@ -133,6 +133,11 @@ enum Command {
     /// Diagnostics: find what breaks a program or a profile and which path fixes it.
     #[command(subcommand)]
     Diag(DiagCommand),
+    /// Zapret Hub's own updates: none: what the last check found.
+    Update {
+        #[command(subcommand)]
+        command: Option<UpdateCommand>,
+    },
     /// Where a domain or URL resolves, which zapret2 lists and route take it, and whether HTTP,
     /// TLS 1.2, TLS 1.3 and ping get through now. Prints text; --json the document.
     Probe {
@@ -469,6 +474,14 @@ enum ExclusionList {
 }
 
 #[derive(Debug, Subcommand)]
+enum UpdateCommand {
+    /// Ask GitHub for the latest release.
+    Check,
+    /// Install the latest release; the hub restarts into it (needs --yes).
+    Install,
+}
+
+#[derive(Debug, Subcommand)]
 enum TgWsCommand {
     /// Installed, running, the port, the secret and the tg://proxy link.
     Status,
@@ -501,6 +514,7 @@ enum Key {
     DiagObserveSecs,
     DiagBudgetMin,
     GameFilter,
+    Updates,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -676,6 +690,9 @@ fn needs_yes(command: &Command) -> bool {
             | Command::Exclusions(ExclusionsCommand::Reset)
             | Command::Routes(RoutesCommand::Remove { .. })
             | Command::Diag(DiagCommand::Apply { .. })
+            | Command::Update {
+                command: Some(UpdateCommand::Install)
+            }
     )
 }
 
@@ -890,6 +907,13 @@ fn run(args: Cli, call: Call, note: Note) -> Result<Done, Fail> {
         Command::Exclusions(ExclusionsCommand::Reset) => Request::SaveExclusions {
             exclusions: json!({ "domains": [], "ips": [], "ports": [] }),
         },
+        Command::Update { command: None } => Request::UpdateStatus,
+        Command::Update {
+            command: Some(UpdateCommand::Check),
+        } => Request::CheckUpdate,
+        Command::Update {
+            command: Some(UpdateCommand::Install),
+        } => Request::InstallUpdate,
         Command::TgWs(TgWsCommand::Status) => Request::TgWsStatus,
         Command::TgWs(TgWsCommand::Install) => Request::InstallTgWs,
         Command::TgWs(TgWsCommand::On) => Request::SetTgWsEnabled { enabled: true },
@@ -1032,6 +1056,8 @@ fn setting(key: Key, value: &str) -> Result<Value, Fail> {
             .map_err(|_| bad("true or false")),
         Key::Theme if ["system", "light", "dark"].contains(&value) => Ok(value.into()),
         Key::Theme => Err(bad("system, light or dark")),
+        Key::Updates if ["off", "notify", "auto"].contains(&value) => Ok(value.into()),
+        Key::Updates => Err(bad("off, notify or auto")),
         // The ranges save_settings enforces, so the app does not have to refuse them.
         Key::DiagObserveSecs => in_range(value, 10..=120)
             .map(Value::from)
@@ -1777,6 +1803,9 @@ mod tests {
                     exclusions: json!({ "domains": [], "ips": [], "ports": [] }),
                 },
             ),
+            (&["update"], Request::UpdateStatus),
+            (&["update", "check"], Request::CheckUpdate),
+            (&["update", "install", "--yes"], Request::InstallUpdate),
             (&["tg-ws", "status"], Request::TgWsStatus),
             (&["tg-ws", "install"], Request::InstallTgWs),
             (&["tg-ws", "on"], Request::SetTgWsEnabled { enabled: true }),
@@ -1898,6 +1927,7 @@ mod tests {
             &["service", "remove"],
             &["routes", "remove", "v"],
             &["exclusions", "reset"],
+            &["update", "install"],
         ] {
             let (outcome, asked) = drive(args, Vec::new());
             assert_eq!(code(outcome), USAGE, "{args:?}");
@@ -2070,6 +2100,7 @@ mod tests {
             ("diag_budget_min", "1", json!(1)),
             ("diag_budget_min", "60", json!(60)),
             ("game_filter", "false", json!(false)),
+            ("updates", "notify", json!("notify")),
         ] {
             let (outcome, asked) = drive(&["settings", "set", key, value], vec![Ok(settings())]);
             assert_eq!(outcome, Ok(Done::Json(json!({ "ok": true }))), "{key}");
@@ -2089,6 +2120,7 @@ mod tests {
     fn settings_set_checks_the_value_before_asking() {
         for (key, value) in [
             ("theme", "blue"),
+            ("updates", "daily"),
             ("autostart", "yes"),
             ("cli_enabled", "1"),
             ("diag_observe_secs", "9"),
@@ -2770,7 +2802,7 @@ more",
             outcome,
             Ok(Done::Json(json!({
                 "cli": env!("CARGO_PKG_VERSION"),
-                "protocol": 5,
+                "protocol": 6,
                 "app": null,
             })))
         );

@@ -14,6 +14,7 @@ import type {
   Score,
   SvcState,
   Theme,
+  UpdateMode,
 } from "./ipc/bindings";
 
 /** `plural(5, ["стратегия", "стратегии", "стратегий"])` → «стратегий». */
@@ -31,6 +32,7 @@ const strategies = (n: number) => `${n} ${plural(n, ["стратегия", "ст
 export const LINKS = {
   zapret2: "https://github.com/bol-van/zapret2/releases",
   tgWsProxy: "https://github.com/valnesfjord/tg-ws-proxy-rs",
+  hub: "https://github.com/brano-san/zapret-hub/releases",
 };
 
 export const S = {
@@ -89,6 +91,8 @@ export const S = {
     zapret2: "Папка zapret2 не проверена",
     wizard: "Настройки не сохранены",
     download: "Не скачано",
+    updateCheck: "Обновления не проверены",
+    updateInstall: "Обновление не установлено",
     start: "Окно не загрузило данные",
     router: "Маршрутизация не переключена",
     grant: "Права для маршрутизации не выданы",
@@ -207,6 +211,20 @@ export const S = {
     openLogs: "Открыть журнал",
     openStrategies: "Открыть папку стратегий",
     version: (version: string) => `Zapret Hub ${version}`,
+    updates: "Обновления Zapret Hub",
+    updatesHint:
+      "Хаб раз в 12 часов спрашивает GitHub о новом релизе. Новую версию он скачивает с проверкой SHA-256, ставит рядом со своим exe и перезапускается; служба zapret2 при этом работает дальше.",
+    updateModes: {
+      auto: "ставить сами, когда не идут тесты и диагностика",
+      notify: "только сообщать",
+      off: "не проверять",
+    } satisfies Record<UpdateMode, string>,
+    updateCheck: "Проверить обновления",
+    updateInstall: (version: string) => `Обновить до ${version}`,
+    updateInstalling: "Обновление ставится, хаб сейчас перезапустится…",
+    updateAvailable: (version: string) => `Доступна версия ${version}.`,
+    updateLatest: (checked: string) => `Установлена последняя версия (проверено ${checked}).`,
+    hubReleases: "Релизы Zapret Hub",
     diag: "Диагностика",
     diagObserve: "Наблюдение, с (10–120)",
     diagBudget: "Время на перебор путей, мин (1–60)",

@@ -74,6 +74,8 @@ jobs:
           for f in "$zip" "$tgz"; do
             [ -f "$f" ] || { echo "$f not built: does the tag match Cargo.toml's version?"; exit 1; }
           done
+          # The hub's updater checks the package it downloads against this list.
+          (cd dist && sha256sum "${zip#dist/}" "${tgz#dist/}") > dist/SHA256SUMS
           # The release notes are this version's section of CHANGELOG.md.
           awk -v v="$version" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" "$zip" "$tgz" --title "Zapret Hub $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" "$zip" "$tgz" dist/SHA256SUMS --title "Zapret Hub $version" --notes-file notes.md

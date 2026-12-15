@@ -168,6 +168,13 @@ pub fn target(parent: &Path, engine: Engine, tag: &str) -> anyhow::Result<PathBu
     Ok(dir)
 }
 
+/// A `sha256:<64 hex>` digest, as GitHub gives it for an asset, as lowercase hex.
+pub fn digest_hex(digest: &str) -> Option<String> {
+    let hex = digest.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
 /// `<hash>  <path>` lines of `sha256sum.txt`; `*path` (binary mode) and `./` are stripped.
 pub fn parse_sums(text: &str) -> Vec<(String, String)> {
     text.lines()

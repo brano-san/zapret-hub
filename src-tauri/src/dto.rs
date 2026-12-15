@@ -62,6 +62,23 @@ pub struct TgWsStatus {
     pub logs: String,
 }
 
+/// The hub's own updates (`update`): what the last check and install found.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct UpdateStatus {
+    /// This hub's version.
+    pub current: String,
+    /// The latest release's version, once a check found it.
+    pub latest: Option<String>,
+    /// `latest` is newer than `current`.
+    pub available: bool,
+    /// When the last check ended: `2026-12-15 21:53:47`.
+    pub checked: Option<String>,
+    /// Why the last check or install failed.
+    pub error: Option<String>,
+    /// An install is going: the hub restarts at its end.
+    pub installing: bool,
+}
+
 /// The exclusions card: the zapret2 exclude lists the strategies read (`list-exclude-user.txt`,
 /// `ipset-exclude-user.txt`, one entry per line) and the ports that skip the engine (Linux).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]

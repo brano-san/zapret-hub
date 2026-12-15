@@ -16,6 +16,7 @@ mod state;
 mod texts;
 mod tgws;
 mod tray;
+mod update;
 mod window;
 
 use specta_typescript::Typescript;
@@ -118,7 +119,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::stop_diag,
             commands::diag_reports,
             commands::diag_report,
-            commands::diag_apply
+            commands::diag_apply,
+            commands::update_status,
+            commands::check_update,
+            commands::install_update
         ])
 }
 
@@ -200,6 +204,9 @@ pub fn run() -> anyhow::Result<()> {
         std::env::current_exe().unwrap_or_default().display(),
         paths.settings().display()
     );
+    let args: Vec<String> = std::env::args().collect();
+    // Before the single-instance lock: an updated hub waits here for the one it replaces.
+    let updated = update::on_start(&args);
     // Read before the settings load: saving them drops the old key (0.8.0 used Flowseal).
     let flowseal = settings::flowseal_dir(&paths.settings());
     let (mut settings, damaged) = settings::load_or_default(&paths.settings());
@@ -224,8 +231,17 @@ pub fn run() -> anyhow::Result<()> {
             text,
         });
     }
+    if updated {
+        state.push_notice(Notice {
+            level: NoticeLevel::Info,
+            title: texts::UPDATED.to_owned(),
+            text: texts::updated(env!("CARGO_PKG_VERSION")),
+        });
+    }
     // The Task Scheduler entry or the autostart desktop entry passes it (autostart.rs).
-    let autostarted = std::env::args().any(|arg| arg == "--autostart");
+    let autostarted = args.iter().any(|arg| arg == "--autostart");
+    // An update started from the tray keeps the window closed.
+    let tray_only = args.iter().any(|arg| arg == update::TRAY);
     let builder = specta_builder();
     #[cfg(debug_assertions)]
     if let Err(err) = export_bindings() {
@@ -254,6 +270,13 @@ pub fn run() -> anyhow::Result<()> {
         .setup(move |app| {
             builder.mount_events(app);
             notify::register();
+            if updated {
+                notify::show(
+                    app.handle(),
+                    texts::UPDATED,
+                    &texts::updated(env!("CARGO_PKG_VERSION")),
+                );
+            }
             tray::create(app.handle())?;
             // The router's state or its proxy's kind of state changed; latency alone does not call.
             let handle = app.handle().clone();
@@ -262,13 +285,14 @@ pub fn run() -> anyhow::Result<()> {
                 .on_change(move || actions::changed(&handle));
             let settings = app.state::<AppState>().settings();
             // A logon start stays in the tray once the wizard is done (spec 9.2, 9.3).
-            if !(autostarted && settings.start_minimized && settings.wizard_done) {
+            if !tray_only && !(autostarted && settings.start_minimized && settings.wizard_done) {
                 window::show(app.handle());
             }
             #[cfg(target_os = "linux")]
             quit_on_signals(app.handle());
             jobs::start(app.handle(), flowseal);
             cli::start(app.handle());
+            update::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())?

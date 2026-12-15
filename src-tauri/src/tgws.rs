@@ -111,13 +111,6 @@ enum Sum {
     Digest(String),
 }
 
-/// A `sha256:<64 hex>` digest as lowercase hex.
-fn digest_hex(digest: &str) -> Option<String> {
-    let hex = digest.strip_prefix("sha256:")?;
-    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then(|| hex.to_ascii_lowercase())
-}
-
 /// The asset's hash as `SHA256SUMS` lists it.
 fn listed(sums: &str) -> Option<String> {
     zapret::release::parse_sums(sums)
@@ -167,7 +160,7 @@ fn select(json: &str) -> anyhow::Result<(String, Option<(String, Sum)>)> {
         None => Sum::Digest(
             build["digest"]
                 .as_str()
-                .and_then(digest_hex)
+                .and_then(zapret::release::digest_hex)
                 .with_context(|| format!("release {tag} has no SHA256SUMS or digest for {ASSET}: not installed unchecked"))?,
         ),
     };
@@ -192,13 +185,14 @@ fn find_binary(root: &Path) -> anyhow::Result<PathBuf> {
     anyhow::bail!("{ASSET} has no {IMAGE}")
 }
 
+/// A zip on Windows, a `.tar.gz` on Linux: TG WS Proxy's builds and the hub's own packages.
 #[cfg(windows)]
-fn unpack_archive(archive: &Path, to: &Path, cancel: &AtomicBool) -> anyhow::Result<()> {
+pub(crate) fn unpack_archive(archive: &Path, to: &Path, cancel: &AtomicBool) -> anyhow::Result<()> {
     zapret::release::expand(archive, to, cancel)
 }
 
 #[cfg(not(windows))]
-fn unpack_archive(archive: &Path, to: &Path, cancel: &AtomicBool) -> anyhow::Result<()> {
+pub(crate) fn unpack_archive(archive: &Path, to: &Path, cancel: &AtomicBool) -> anyhow::Result<()> {
     std::fs::create_dir_all(to)?;
     let mut tar = std::process::Command::new("tar");
     tar.arg("-xzf").arg(archive).arg("-C").arg(to);

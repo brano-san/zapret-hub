@@ -1,6 +1,14 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { commands, type Info, type ProxyStatus, type Settings, type Theme } from "$lib/ipc/bindings";
+  import {
+    commands,
+    type Info,
+    type ProxyStatus,
+    type Settings,
+    type Theme,
+    type UpdateMode,
+    type UpdateStatus,
+  } from "$lib/ipc/bindings";
   import { call } from "$lib/api";
   import { app, change, loadSettings } from "$lib/app.svelte";
   import { follow } from "$lib/draft";
@@ -10,6 +18,10 @@
   import Select from "../components/Select.svelte";
 
   const themeOptions = (["system", "light", "dark"] as Theme[]).map((theme) => ({ value: theme, label: S.settings.themes[theme] }));
+  const updateOptions = (["auto", "notify", "off"] as UpdateMode[]).map((mode) => ({
+    value: mode,
+    label: S.settings.updateModes[mode],
+  }));
 
   // A copy to edit, saved as a whole, and the settings it was last copied from.
   let draft = $state<Settings | null>(null);
@@ -20,6 +32,28 @@
   /** «Найти автоматически» ran and found nothing; any other change of the folder clears it. */
   let notFound = $state(false);
   let version = $state("");
+  let update = $state<UpdateStatus | null>(null);
+  let checking = $state(false);
+
+  async function checkUpdate(): Promise<void> {
+    checking = true;
+    try {
+      update = (await call(S.failed.updateCheck, commands.checkUpdate())) ?? update;
+    } finally {
+      checking = false;
+    }
+  }
+
+  /** The hub downloads the release, swaps its files and restarts: this window closes with it. */
+  async function installUpdate(): Promise<void> {
+    update = (await change(S.failed.updateInstall, () => commands.installUpdate())) ?? update;
+  }
+
+  // What the background check found: read again on every StateChanged.
+  $effect(() => {
+    void app.revision;
+    void commands.updateStatus().then((status) => (update = status));
+  });
   // The download form of the zapret2 card, opened by its own button.
   let downloader = $state<{ show: () => Promise<void> } | null>(null);
 
@@ -200,6 +234,31 @@
       <div class="row">
         <label for="diag-budget">{S.settings.diagBudget}</label>
         <input id="diag-budget" type="number" min="1" max="60" bind:value={draft.diag_budget_min} />
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{S.settings.updates}</h2>
+      <p class="muted">{S.settings.updatesHint}</p>
+      <div class="row">
+        <Select bind:value={draft.updates} options={updateOptions} ariaLabel={S.settings.updates} />
+      </div>
+      {#if update?.installing}
+        <p class="muted">{S.settings.updateInstalling}</p>
+      {:else if update?.available && update.latest}
+        <p class="ok">{S.settings.updateAvailable(update.latest)}</p>
+      {:else if update?.checked && !update.error}
+        <p class="muted">{S.settings.updateLatest(update.checked)}</p>
+      {/if}
+      {#if update?.error && !update.installing}<p class="warn">{update.error}</p>{/if}
+      <div class="buttons">
+        {#if update?.available && update.latest}
+          <button class="primary" disabled={app.busy || update.installing} onclick={installUpdate}>
+            {S.settings.updateInstall(update.latest)}
+          </button>
+        {/if}
+        <button disabled={checking || update?.installing} onclick={checkUpdate}>{S.settings.updateCheck}</button>
+        <button class="link" onclick={() => call(S.failed.open, commands.openUrl(LINKS.hub))}>{S.settings.hubReleases}</button>
       </div>
     </section>
 

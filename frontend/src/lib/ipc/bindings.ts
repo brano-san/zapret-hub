@@ -145,6 +145,12 @@ export const commands = {
 	winws_running: boolean,
 	checks: QuickItem[],
 } | null, string>(__TAURI_INVOKE("diag_apply", { id, fix })),
+	/**  What the last update check found; no network. */
+	updateStatus: () => __TAURI_INVOKE<UpdateStatus>("update_status"),
+	/**  Asks GitHub for the hub's latest release. */
+	checkUpdate: () => typedError<UpdateStatus, string>(__TAURI_INVOKE("check_update")),
+	/**  The latest release over this hub; the hub then restarts into it. */
+	installUpdate: () => typedError<UpdateStatus, string>(__TAURI_INVOKE("install_update")),
 };
 
 /** Events */
@@ -936,6 +942,8 @@ export type Settings = {
 	tg_ws_secret?: string,
 	/**  Extra flags after `--secret`, e.g. `--dc-ip 2:149.154.167.220`. */
 	tg_ws_args?: string,
+	/**  The hub's own updates. */
+	updates?: UpdateMode,
 };
 
 /**  zapret, the settings or the history changed: the page reads what it shows again. */
@@ -1112,6 +1120,31 @@ export type TurnOffTarget =
 "zapret" | 
 /**  Whatever the culprit goes through now: the zapret strategy or a routing rule. */
 "current";
+
+/**  What the hub does about its own new releases (`update`). */
+export type UpdateMode = 
+/**  Never asks GitHub. */
+"off" | 
+/**  Checks and says so; the user installs. */
+"notify" | 
+/**  Checks and installs while nothing runs, then starts again. */
+"auto";
+
+/**  The hub's own updates (`update`): what the last check and install found. */
+export type UpdateStatus = {
+	/**  This hub's version. */
+	current: string,
+	/**  The latest release's version, once a check found it. */
+	latest: string | null,
+	/**  `latest` is newer than `current`. */
+	available: boolean,
+	/**  When the last check ended: `2026-12-15 21:53:47`. */
+	checked: string | null,
+	/**  Why the last check or install failed. */
+	error: string | null,
+	/**  An install is going: the hub restarts at its end. */
+	installing: boolean,
+};
 
 /**  The run's answer in one code (proposal 2). */
 export type VerdictCode = 

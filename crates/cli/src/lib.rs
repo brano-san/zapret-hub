@@ -15,7 +15,7 @@ use tester::run::Request as TestRequest;
 use zapret::checks::CheckAction;
 
 /// Grows only with an incompatible change; a new command is not one.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 
 /// A longer request is refused (spec 5).
 pub const MAX_REQUEST: usize = 1024 * 1024;
@@ -103,6 +103,11 @@ pub enum Request {
     SetTgWsEnabled {
         enabled: bool,
     },
+    /// What the last check of the hub's own releases found; no network.
+    UpdateStatus,
+    CheckUpdate,
+    /// The latest release over the hub, which then restarts into it.
+    InstallUpdate,
     SaveTgWsConfig {
         port: u16,
         secret: String,
@@ -181,7 +186,7 @@ struct Outgoing<'a> {
     request: &'a Request,
 }
 
-/// The line the CLI sends, without its `\n`: `{"v":5,"cmd":"apply_strategy","args":{"name":"…"}}`.
+/// The line the CLI sends, without its `\n`: `{"v":6,"cmd":"apply_strategy","args":{"name":"…"}}`.
 pub fn encode(request: &Request) -> String {
     serde_json::to_string(&Outgoing {
         v: PROTOCOL,
@@ -370,6 +375,9 @@ mod tests {
             Request::TgWsStatus,
             Request::InstallTgWs,
             Request::SetTgWsEnabled { enabled: true },
+            Request::UpdateStatus,
+            Request::CheckUpdate,
+            Request::InstallUpdate,
             Request::SaveTgWsConfig {
                 port: 1443,
                 secret: "ab".repeat(16),
@@ -518,11 +526,11 @@ mod tests {
     }
 
     #[test]
-    fn protocol_is_5() {
-        assert_eq!(PROTOCOL, 5);
+    fn protocol_is_6() {
+        assert_eq!(PROTOCOL, 6);
         assert!(
-            refusal(br#"{"v":4,"cmd":"apply_best"}"#, true)
-                .starts_with("protocol v4 is not supported")
+            refusal(br#"{"v":5,"cmd":"apply_best"}"#, true)
+                .starts_with("protocol v5 is not supported")
         );
     }
 
@@ -532,9 +540,9 @@ mod tests {
             encode(&Request::ApplyStrategy {
                 name: "zapret2:general (ALT11)".into()
             }),
-            r#"{"v":5,"cmd":"apply_strategy","args":{"name":"zapret2:general (ALT11)"}}"#
+            r#"{"v":6,"cmd":"apply_strategy","args":{"name":"zapret2:general (ALT11)"}}"#
         );
-        assert_eq!(encode(&Request::ApplyBest), r#"{"v":5,"cmd":"apply_best"}"#);
+        assert_eq!(encode(&Request::ApplyBest), r#"{"v":6,"cmd":"apply_best"}"#);
     }
 
     #[test]
@@ -565,7 +573,7 @@ mod tests {
         );
         assert!(refusal(b"not json", true).starts_with("the request does not parse"));
         assert!(
-            refusal(br#"{"v":5,"cmd":"format_disk"}"#, true).contains("format_disk"),
+            refusal(br#"{"v":6,"cmd":"format_disk"}"#, true).contains("format_disk"),
             "an unknown command is named"
         );
         assert!(refusal(br#"{"cmd":"apply_best"}"#, true).contains("`v`"));
@@ -578,7 +586,7 @@ mod tests {
     #[test]
     fn a_refusal_is_one_line_whatever_the_request_holds() {
         // serde names an unknown `cmd` as sent; the app journals the reason as `cli: refused: …`.
-        let reason = refusal(br#"{"v":5,"cmd":"x\ncli: apply_best: ok"}"#, true);
+        let reason = refusal(br#"{"v":6,"cmd":"x\ncli: apply_best: ok"}"#, true);
         assert!(!reason.contains(char::is_control), "{reason:?}");
         assert!(reason.contains("x cli: apply_best: ok"), "{reason}");
     }

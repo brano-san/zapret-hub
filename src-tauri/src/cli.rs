@@ -146,6 +146,9 @@ fn dispatch(app: &AppHandle, request: Request) -> Result<Value, String> {
                 handle, port, secret, args,
             ))?)
         }
+        Request::UpdateStatus => json(commands::update_status()),
+        Request::CheckUpdate => json(block_on(commands::check_update(handle))?),
+        Request::InstallUpdate => json(block_on(commands::install_update(handle))?),
         Request::QuickCheck => json(block_on(commands::quick_check(handle))?),
         Request::SetRouterEnabled { enabled } => {
             json(block_on(commands::set_router_enabled(handle, enabled))?)
