@@ -1,107 +1,116 @@
-# From Flowseal/zapret-discord-youtube 1.10.3, general (FAKE TLS AUTO).bat (MIT License, Copyright (c) Flowseal).
-# Changed in the port to zapret2: the strategy is rewritten as winws2 options (Lua desync instead of
-# --dpi-desync); Discord voice and STUN are caught by their ports in --wf-udp-out, as Flowseal does,
-# not by WinDivert filter files (--wf-raw-part).
-# Mapping: fooling badseq without an increment -> tcp_seq=-10000:tcp_ack=-66000 (nfqws1's default badseq
-# and badack increments) and tcp_ts_up (nfqws1 put the timestamp option first), on fakes only;
-# --dpi-desync-repeats -> repeats= on the fakes;
-# --dpi-desync-fake-tls=0x00000000 and =! (nfqws1's built-in fake) -> two fake calls in that order, the
-# second on fake_default_tls with --dpi-desync-fake-tls-mod -> tls_mod= (a 4-byte zero fake is no TLS
-# hello, the mods do not apply to it; zapret2 applies tls_mod per connection, nfqws1 once at start);
-# each --dpi-desync-fake-http/-unknown file or hex -> its own fake call, in the .bat's order;
-# multidisorder -> multidisorder_legacy (nfqws1's segment order), split-pos kept;
-# --ip-id=zero -> ip_id=zero on every call of the profile (winws2 has no --ip-id);
-# --dpi-desync-cutoff=nN -> --out-range=-n<N-1> (nfqws1 acts while the packet number is below N);
-# --dpi-desync-any-protocol -> --payload=known,unknown and payload= on the calls (TCP), payload=all (UDP);
-# TCP profiles without a cutoff get --out-range=-d10 (zapret2's convention: the hello comes first).
-# The ipset-all TCP profile has no --filter-l7, as in the .bat: other traffic to those addresses stays
-# in it with no action instead of falling through to the games profile (nfqws1 profile semantics).
+# From Flowseal/zapret-discord-youtube 2.0.0, general (FAKE TLS AUTO).bat (MIT License, Copyright (c) Flowseal).
+# Changed in the port: Discord voice UDP goes up to port 65535 (50000-50100 in the .bat); the fakes
+# are --blob options on %BIN% instead of lua\blobs.lua; the templates (--template, --import) are
+# written out in each profile and the profile names (--name) are comments; without the YouTube WS
+# profile and options service.bat adds.
 --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP%
 --wf-udp-out=443,19294-19344,50000-65535,%GameFilterUDP%
---lua-init=@"%LUA%zapret-lib.lua" --lua-init=@"%LUA%zapret-antidpi.lua"
+--blob=zero4:0x00000000
+--lua-init=@"%LUA%zapret-lib.lua"
+--lua-init=@"%LUA%zapret-antidpi.lua"
+--blob=ACTIVE_DISCORD:@"%BIN%ACTIVE_DISCORD_UDP.bin"
+--blob=ACTIVE_GAME:@"%BIN%ACTIVE_GAME_UDP.bin"
 --blob=quic_google:@"%BIN%quic_initial_www_google_com.bin"
---blob=tls_max:@"%BIN%tls_clienthello_max_ru.bin"
---blob=discord_udp:@"%BIN%ACTIVE_DISCORD_UDP.bin"
---blob=game_udp:@"%BIN%ACTIVE_GAME_UDP.bin"
+--blob=quic_google2:@"%BIN%quic_initial_www_google_com_2.bin"
+--blob=quic_google3:@"%BIN%quic_initial_www_google_com_3.bin"
+--blob=tls_sferum:@"%BIN%tls_clienthello_www_sferum_ru.bin"
 
-# QUIC, general lists
---filter-udp=443 --filter-l7=quic
+# Domain Quic
+--filter-udp=443
 --hostlist="%LISTS%list-general.txt" --hostlist="%LISTS%list-general-user.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=11
+--payload=quic_initial
+--lua-desync=fake:blob=quic_google2:repeats=2
+--lua-desync=fake:blob=quic_google3:repeats=1
+--lua-desync=udplen:increment=32:pattern=zero4:min=1200:max=1300
 --new
 
-# Discord voice
---filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun
---payload=discord_ip_discovery,stun --lua-desync=fake:blob=discord_udp:repeats=6
+# Discord Voice
+--filter-udp=19294-19344,50000-65535
+--filter-l7=discord,stun
+--payload=discord_ip_discovery,stun
+--lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6
+--lua-desync=fake:blob=quic_google2:repeats=3
 --new
 
-# discord.media on its TLS ports
---filter-tcp=2053,2083,2087,2096,8443 --filter-l7=tls --hostlist-domains=discord.media
---out-range=-d10 --payload=tls_client_hello
---lua-desync=fake:blob=0x00000000:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11
---lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com
---lua-desync=multidisorder_legacy:pos=1,midsld
+# Discord Media
+--filter-tcp=2053,2083,2087,2096,8443
+--hostlist-domains=discord.media
+--payload=tls_client_hello
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
 --new
 
-# Google / YouTube
---filter-tcp=443 --filter-l7=tls --hostlist="%LISTS%list-google.txt"
---out-range=-d10 --payload=tls_client_hello
---lua-desync=fake:blob=0x00000000:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:ip_id=zero
---lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com:ip_id=zero
---lua-desync=multidisorder_legacy:pos=1,midsld:ip_id=zero
+# Youtube
+--filter-tcp=443
+--hostlist="%LISTS%list-google.txt"
+--payload=tls_client_hello
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=11
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=11
+--lua-desync=multidisorder:pos=1,midsld:ip_id=zero
 --new
 
-# General lists over TLS and HTTP
---filter-tcp=80,443 --filter-l7=tls,http
+# Domain TLS
+--filter-tcp=80,443
 --hostlist="%LISTS%list-general.txt" --hostlist="%LISTS%list-general-user.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-d10
 --payload=tls_client_hello
---lua-desync=fake:blob=0x00000000:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11
---lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com
---payload=http_req --lua-desync=fake:blob=tls_max:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11
---payload=tls_client_hello,http_req
---lua-desync=multidisorder_legacy:pos=1,midsld
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
+--payload=http_req
+--lua-desync=fake:blob=tls_sferum:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
 --new
 
-# QUIC, ipset-all
---filter-udp=443 --filter-l7=quic --ipset="%LISTS%ipset-all.txt"
+# IP Quic
+--filter-udp=443
+--ipset="%LISTS%ipset-all.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=11
+--payload=quic_initial
+--lua-desync=fake:blob=quic_google:repeats=11
 --new
 
-# TLS and HTTP, ipset-all
---filter-tcp=80,443,8443 --ipset="%LISTS%ipset-all.txt"
+# IP TLS
+--filter-tcp=80,443,8443
+--ipset="%LISTS%ipset-all.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-d10
 --payload=tls_client_hello
---lua-desync=fake:blob=0x00000000:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11
---lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com
---payload=http_req --lua-desync=fake:blob=tls_max:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11
---payload=tls_client_hello,http_req
---lua-desync=multidisorder_legacy:pos=1,midsld
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
+--payload=http_req
+--lua-desync=fake:blob=tls_sferum:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
 --new
 
-# Games over TCP
---filter-tcp=%GameFilterTCP% --ipset="%LISTS%ipset-all.txt"
+# GameFilter TCP
+--filter-tcp=%GameFilterTCP%
+--ipset="%LISTS%ipset-all.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-n3
---payload=tls_client_hello,unknown
---lua-desync=fake:blob=0x00000000:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:payload=all
+--out-range=-n4
 --payload=tls_client_hello
---lua-desync=fake:blob=fake_default_tls:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com
---payload=http_req,unknown
---lua-desync=fake:blob=tls_max:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up:repeats=11:payload=all
---payload=known,unknown
---lua-desync=multidisorder_legacy:pos=1,midsld:payload=all
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
+--payload=http_req
+--lua-desync=fake:blob=tls_sferum:tcp_seq=-10000:tcp_ack=-66000:repeats=11
+--lua-desync=multidisorder:pos=1,midsld
+--payload=unknown
+--lua-desync=fake:blob=zero4:tcp_seq=-10000:tcp_ack=-66000:repeats=11:payload=all
+--lua-desync=fake:blob=tls_sferum:tls_mod=rnd,sni=www.google.com:tcp_seq=-10000:tcp_ack=-66000:repeats=11:payload=all
+--lua-desync=multidisorder:pos=1,midsld:payload=all
 --new
 
-# Games over UDP
---filter-udp=%GameFilterUDP% --ipset="%LISTS%ipset-all.txt"
+# GameFilter UDP
+--filter-udp=%GameFilterUDP%
+--ipset="%LISTS%ipset-all.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-n1 --lua-desync=fake:blob=game_udp:repeats=10:payload=all
+--out-range=-n2
+--payload=all
+--lua-desync=fake:blob=ACTIVE_GAME:repeats=10:payload=all

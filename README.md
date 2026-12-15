@@ -28,7 +28,7 @@ Windows — `winws2.exe` и WinDivert, Linux — `nfqws2` и nftables (подр�
   папки zapret2, вывод в JSON; плюс `probe`, `service`, `nft`, `dns-flush`, `exclusions`, `tg-ws`.
   Включается в настройках.
 
-Стратегии и службы Flowseal убраны в 0.9.0: встроенные стратегии zapret2 включают копии стратегий Flowseal 1.10.3.
+Стратегии и службы Flowseal убраны в 0.9.0: встроенные стратегии zapret2 включают копии стратегий Flowseal 2.0.0.
 Настройки 0.8.0 с Flowseal переносятся на zapret2 сами при первом запуске.
 
 ## Как выбирается лучшая стратегия
@@ -179,7 +179,7 @@ Windows — `winws2.exe` и WinDivert, Linux — `nfqws2` и nftables (подр�
 
 - Встроенные стратегии:
   - `general` и `general-sni` — по примеру из документации zapret2 (bol-van);
-  - 22 копии стратегий Flowseal 1.10.3 (MIT), перенесённые на `winws2`: `general (ALT5)`,
+  - 24 копии стратегий Flowseal 2.0.0 (MIT) для `winws2`: `general (ALT5)`,
     `general (FAKE TLS AUTO)` и т.д.; `general.bat` Flowseal — `general (Flowseal)`. Копии фиксированные
     (обновляются новым выпуском хаба), в шапке каждой — источник и что изменено при переносе. В прогон тестов
     по умолчанию копии не входят — выбирайте их вручную. Клон копии получает имя без скобок: `ALT5 copy`.

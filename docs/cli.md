@@ -460,7 +460,7 @@ BOM UTF-8 (Блокнот, `Set-Content -Encoding UTF8`) и BOM UTF-16LE (`>` и
 
 Zapret Hub работает только на zapret2: Flowseal больше не поддерживается, его стратегии встроены. Если в окне задана
 папка zapret2 («Настройки» → «Папка zapret2»; CLI её не меняет), `strategies list` показывает сначала встроенные
-(`zapret2:general`, `zapret2:general-sni`, затем 22 копии стратегий Flowseal 1.10.3 — `zapret2:general (ALT5)`,
+(`zapret2:general`, `zapret2:general-sni`, затем 24 копии стратегий Flowseal 2.0.0 — `zapret2:general (ALT5)`,
 `zapret2:general (Flowseal)` и т.д., у них `flowseal_copy: true`), потом свои. Клон копии сохраняется под именем без
 скобок, например `ALT5 copy`. Имя без префикса `zapret2:` (`"general (ALT11)"`) — ошибка, код 1.
 

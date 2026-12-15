@@ -14,9 +14,9 @@ const BUILTIN: [(&str, &str); 2] = [
     ("general-sni", include_str!("builtin/general-sni.txt")),
 ];
 
-/// Flowseal's strategies ported to zapret2 (names without the prefix): read-only like `BUILTIN`, but
-/// left out of the tests that run without names.
-const FLOWSEAL: [(&str, &str); 22] = [
+/// Flowseal's strategies of zapret-discord-youtube 2.0.0 (names without the prefix): read-only like
+/// `BUILTIN`, but left out of the tests that run without names.
+const FLOWSEAL: [(&str, &str); 24] = [
     (
         "general (ALT)",
         include_str!("builtin/flowseal/general (ALT).txt"),
@@ -70,6 +70,10 @@ const FLOWSEAL: [(&str, &str); 22] = [
         include_str!("builtin/flowseal/general (ALT13).txt"),
     ),
     (
+        "general (ALT14)",
+        include_str!("builtin/flowseal/general (ALT14).txt"),
+    ),
+    (
         "general (EXP)",
         include_str!("builtin/flowseal/general (EXP).txt"),
     ),
@@ -84,6 +88,10 @@ const FLOWSEAL: [(&str, &str); 22] = [
     (
         "general (FAKE TLS AUTO ALT3)",
         include_str!("builtin/flowseal/general (FAKE TLS AUTO ALT3).txt"),
+    ),
+    (
+        "general (FAKE TLS AUTO ALT4)",
+        include_str!("builtin/flowseal/general (FAKE TLS AUTO ALT4).txt"),
     ),
     (
         "general (FAKE TLS AUTO)",
@@ -113,10 +121,10 @@ const NO_IP: &[u8] = b"203.0.113.113/32\r\n";
 const NO_DOMAIN: &[u8] = b"domain.example.abc\r\n";
 
 /// What `%LISTS%` holds, written into `<zapret2 folder>\lists` when missing: the hub's own copy
-/// of Flowseal's lists (zapret-discord-youtube 1.10.3, https://github.com/Flowseal/zapret-discord-youtube,
-/// MIT License, Copyright (c) Flowseal), the user lists as `service.bat` creates them (the general
-/// one with the domains the hub adds), and `ipset-all.txt` in Flowseal's `none` mode. A file there
-/// is never overwritten: the user edits them.
+/// of Flowseal's lists (https://github.com/Flowseal/zapret-discord-youtube, MIT License, Copyright
+/// (c) Flowseal; the exclusions of 2.0.0, `list-general.txt` and `list-google.txt` of 1.10.3), the
+/// user lists as `service.bat` creates them (the general one with the domains the hub adds), and
+/// `ipset-all.txt` in Flowseal's `none` mode. A file there is never overwritten: the user edits them.
 const LISTS: [(&str, &[u8]); 8] = [
     (
         "list-general.txt",
@@ -144,8 +152,9 @@ const LISTS: [(&str, &[u8]); 8] = [
 ];
 
 /// What `%BIN%` holds, written into `<zapret2 folder>\bin` when missing: the fakes of Flowseal's
-/// `bin\` the built-in strategies use (the same release and license as `LISTS`).
-const BINS: [(&str, &[u8]); 10] = [
+/// `bin\` the built-in strategies use (zapret-discord-youtube 2.0.0, the license of `LISTS`), and
+/// those the copies of 1.10.3 used, which the user's own strategies made from them may still name.
+const BINS: [(&str, &[u8]); 16] = [
     (
         "ACTIVE_DISCORD_UDP.bin",
         include_bytes!("files/bin/ACTIVE_DISCORD_UDP.bin"),
@@ -159,8 +168,20 @@ const BINS: [(&str, &[u8]); 10] = [
         include_bytes!("files/bin/quic_initial_4pda_to.bin"),
     ),
     (
+        "quic_initial_rutube_ru.bin",
+        include_bytes!("files/bin/quic_initial_rutube_ru.bin"),
+    ),
+    (
         "quic_initial_www_google_com.bin",
         include_bytes!("files/bin/quic_initial_www_google_com.bin"),
+    ),
+    (
+        "quic_initial_www_google_com_2.bin",
+        include_bytes!("files/bin/quic_initial_www_google_com_2.bin"),
+    ),
+    (
+        "quic_initial_www_google_com_3.bin",
+        include_bytes!("files/bin/quic_initial_www_google_com_3.bin"),
     ),
     ("stun.bin", include_bytes!("files/bin/stun.bin")),
     ("stun2.bin", include_bytes!("files/bin/stun2.bin")),
@@ -180,7 +201,26 @@ const BINS: [(&str, &[u8]); 10] = [
         "tls_clienthello_www_google_com.bin",
         include_bytes!("files/bin/tls_clienthello_www_google_com.bin"),
     ),
+    (
+        "tls_clienthello_www_google_com_2.bin",
+        include_bytes!("files/bin/tls_clienthello_www_google_com_2.bin"),
+    ),
+    (
+        "tls_clienthello_www_google_com_3.bin",
+        include_bytes!("files/bin/tls_clienthello_www_google_com_3.bin"),
+    ),
+    (
+        "tls_clienthello_www_sferum_ru.bin",
+        include_bytes!("files/bin/tls_clienthello_www_sferum_ru.bin"),
+    ),
 ];
+
+/// Flowseal's own Lua (2.0.0, the license of `LISTS`), written into `%LUA%` when missing, next to
+/// zapret2's files as in Flowseal's `lua\`: `quic_upgrade` for four of the copies.
+const LUA: [(&str, &[u8]); 1] = [(
+    "quic-upgrade.lua",
+    include_bytes!("files/lua/quic-upgrade.lua"),
+)];
 
 /// `%LISTS%`: `<zapret2 folder>\lists`.
 pub fn lists_dir(engine: &Engine) -> PathBuf {
@@ -195,6 +235,7 @@ pub fn bin_dir(engine: &Engine) -> PathBuf {
 fn files(engine: &Engine) -> impl Iterator<Item = (PathBuf, &'static [u8])> {
     let lists = lists_dir(engine);
     let bin = bin_dir(engine);
+    let lua = engine.lua();
     LISTS
         .into_iter()
         .map(move |(name, bytes)| (lists.join(name), bytes))
@@ -202,9 +243,14 @@ fn files(engine: &Engine) -> impl Iterator<Item = (PathBuf, &'static [u8])> {
             BINS.into_iter()
                 .map(move |(name, bytes)| (bin.join(name), bytes)),
         )
+        .chain(
+            LUA.into_iter()
+                .map(move |(name, bytes)| (lua.join(name), bytes)),
+        )
 }
 
-/// Writes every list and fake the placeholders point at that is not there yet.
+/// Writes every list, fake and Lua file of Flowseal's the placeholders point at that is not there
+/// yet.
 pub fn ensure_files(engine: &Engine) -> anyhow::Result<()> {
     for (path, bytes) in files(engine) {
         if path.exists() {
@@ -218,8 +264,9 @@ pub fn ensure_files(engine: &Engine) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Copies the lists and fakes of a Flowseal folder (`<root>\lists`, `<root>\bin`) that the zapret2
-/// folder does not have yet, so that an upgrade keeps the user's lists. Returns the files copied.
+/// Copies the lists, fakes and Lua files of a Flowseal folder (`<root>\lists`, `<root>\bin`,
+/// `<root>\lua`) that the zapret2 folder does not have yet, so that an upgrade keeps the user's
+/// lists. Returns the files copied.
 pub fn adopt_files(engine: &Engine, flowseal_root: &Path) -> Vec<String> {
     let mut copied = Vec::new();
     for (path, _) in files(engine) {
@@ -562,12 +609,12 @@ pub fn check(engine: &Engine, tail: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The global part (`--wf-*`, `--lua-init`, `--blob`) and the profiles between `--new`s, for the
-/// card (spec 8).
+/// The global part (`--wf-*`, `--ipcache-*`, `--lua-init`, `--blob`) and the profiles between
+/// `--new`s, for the card (spec 8).
 pub fn split(args: &str) -> (String, Vec<String>) {
     let tokens = quoted_tokens(args);
     let global = |token: &String| {
-        ["--wf-", "--lua-init", "--blob"]
+        ["--wf-", "--ipcache-", "--lua-init", "--blob"]
             .iter()
             .any(|prefix| token.starts_with(prefix))
     };

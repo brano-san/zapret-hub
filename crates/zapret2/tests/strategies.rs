@@ -61,8 +61,10 @@ fn without_a_folder_there_are_the_built_in_ones() {
     );
     assert!(names.contains(&("general (ALT11)".to_owned(), true)));
     assert!(names.contains(&("general (Flowseal)".to_owned(), true)));
-    // general, general-sni and the 22 Flowseal copies.
-    assert_eq!(names.len(), 24, "{names:?}");
+    assert!(names.contains(&("general (ALT14)".to_owned(), true)));
+    assert!(names.contains(&("general (FAKE TLS AUTO ALT4)".to_owned(), true)));
+    // general, general-sni and the 24 Flowseal copies.
+    assert_eq!(names.len(), 26, "{names:?}");
 }
 
 #[test]
@@ -203,6 +205,7 @@ fn the_lists_and_fakes_are_written_once_and_then_left_to_the_user() {
         );
     }
     assert!(strategies::bin_dir(&engine).join("stun.bin").is_file());
+    assert!(engine.lua().join("quic-upgrade.lua").is_file());
     fs::write(
         lists.join("list-general.txt"),
         "mine.example
@@ -237,6 +240,8 @@ fn an_upgrade_takes_the_flowseal_folders_lists_and_fakes() {
     )
     .unwrap();
     fs::write(flowseal.join("bin").join("stun.bin"), "mine").unwrap();
+    fs::create_dir_all(flowseal.join("lua")).unwrap();
+    fs::write(flowseal.join("lua").join("quic-upgrade.lua"), "-- mine").unwrap();
     // A list the zapret2 folder already has stays as it is.
     let lists = strategies::lists_dir(&engine);
     fs::create_dir_all(&lists).unwrap();
@@ -255,7 +260,7 @@ fn an_upgrade_takes_the_flowseal_folders_lists_and_fakes() {
 
     let mut copied = strategies::adopt_files(&engine, &flowseal);
     copied.sort();
-    assert_eq!(copied, ["ipset-all.txt", "stun.bin"]);
+    assert_eq!(copied, ["ipset-all.txt", "quic-upgrade.lua", "stun.bin"]);
     assert_eq!(
         fs::read_to_string(lists.join("ipset-all.txt")).unwrap(),
         "1.1.1.0/24
@@ -371,12 +376,13 @@ fn a_backslash_before_a_quote_is_refused() {
 #[test]
 fn the_card_shows_the_global_part_and_each_profile() {
     let (global, profiles) = split(
-        "--wf-tcp-out=443 --lua-init=@\"a b.lua\" --blob=x:0x00 --filter-tcp=443 --lua-desync=fake \
+        "--wf-tcp-out=443 --ipcache-hostname=1 --lua-init=@\"a b.lua\" --blob=x:0x00 \
+         --filter-tcp=443 --lua-desync=fake \
          --new --filter-udp=443 --lua-desync=fake:blob=x --new=last --filter-l7=stun --new",
     );
     assert_eq!(
         global,
-        "--wf-tcp-out=443 --lua-init=@\"a b.lua\" --blob=x:0x00"
+        "--wf-tcp-out=443 --ipcache-hostname=1 --lua-init=@\"a b.lua\" --blob=x:0x00"
     );
     assert_eq!(
         profiles,

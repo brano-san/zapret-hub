@@ -1,80 +1,99 @@
-# From Flowseal/zapret-discord-youtube 1.10.3, general (ALT9).bat (MIT License, Copyright (c) Flowseal).
-# Changed in the port to zapret2: the strategy is rewritten as winws2 options (Lua desync instead of
-# --dpi-desync); Discord voice and STUN are caught by their ports in --wf-udp-out, as Flowseal does,
-# not by WinDivert filter files (--wf-raw-part).
-# Mapping: fooling ts -> tcp_ts=-600000:tcp_ts_up (nfqws1's default ts increment,
-# timestamp option first as nfqws1 sent it), md5sig -> tcp_md5;
-# hostfakesplit applies fooling and repeats to its fakes only, as nfqws1; host=X kept;
-# --ip-id=zero -> ip_id=zero on every call of the profile (winws2 has no --ip-id);
-# --dpi-desync-cutoff=nN -> --out-range=-n<N-1> (nfqws1 acts while the packet number is below N);
-# --dpi-desync-any-protocol -> --payload=known,unknown and payload=all on the call (TCP), payload=all (UDP);
-# TCP profiles without a cutoff get --out-range=-d10 (zapret2's convention: the hello comes first).
-# The ipset-all TCP profile has no --filter-l7, as in the .bat: other traffic to those addresses stays
-# in it with no action instead of falling through to the games profile (nfqws1 profile semantics).
+# From Flowseal/zapret-discord-youtube 2.0.0, general (ALT9).bat (MIT License, Copyright (c) Flowseal).
+# Changed in the port: Discord voice UDP goes up to port 65535 (50000-50100 in the .bat); the fakes
+# are --blob options on %BIN% instead of lua\blobs.lua; the templates (--template, --import) are
+# written out in each profile and the profile names (--name) are comments; without the YouTube WS
+# profile and options service.bat adds.
 --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP%
 --wf-udp-out=443,19294-19344,50000-65535,%GameFilterUDP%
---lua-init=@"%LUA%zapret-lib.lua" --lua-init=@"%LUA%zapret-antidpi.lua"
+--blob=zero4:0x00000000
+--lua-init=@"%LUA%zapret-lib.lua"
+--lua-init=@"%LUA%zapret-antidpi.lua"
+--blob=ACTIVE_DISCORD:@"%BIN%ACTIVE_DISCORD_UDP.bin"
+--blob=ACTIVE_GAME:@"%BIN%ACTIVE_GAME_UDP.bin"
 --blob=quic_google:@"%BIN%quic_initial_www_google_com.bin"
---blob=discord_udp:@"%BIN%ACTIVE_DISCORD_UDP.bin"
---blob=game_udp:@"%BIN%ACTIVE_GAME_UDP.bin"
+--blob=quic_google2:@"%BIN%quic_initial_www_google_com_2.bin"
+--blob=quic_google3:@"%BIN%quic_initial_www_google_com_3.bin"
 
-# QUIC, general lists
---filter-udp=443 --filter-l7=quic
+# Domain Quic
+--filter-udp=443
 --hostlist="%LISTS%list-general.txt" --hostlist="%LISTS%list-general-user.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=6
+--payload=quic_initial
+--lua-desync=fake:blob=quic_google2:repeats=4:ip_id=zero
+--lua-desync=fake:blob=quic_google3:repeats=1:ip_id=zero
+--lua-desync=send:repeats=1:dir=out:ip_id=zero
 --new
 
-# Discord voice
---filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun
---payload=discord_ip_discovery,stun --lua-desync=fake:blob=discord_udp:repeats=6
+# Discord Voice
+--filter-udp=19294-19344,50000-65535
+--filter-l7=discord,stun
+--payload=discord_ip_discovery,stun
+--lua-desync=fake:blob=ACTIVE_DISCORD:repeats=6
 --new
 
-# discord.media on its TLS ports
---filter-tcp=2053,2083,2087,2096,8443 --filter-l7=tls --hostlist-domains=discord.media
---out-range=-d10 --payload=tls_client_hello
---lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:repeats=4
+# Discord Media
+--filter-tcp=2053,2083,2087,2096,8443
+--hostlist-domains=discord.media
+--payload=tls_client_hello
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4
 --new
 
-# Google / YouTube
---filter-tcp=443 --filter-l7=tls --hostlist="%LISTS%list-google.txt"
---out-range=-d10 --payload=tls_client_hello
---lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:tcp_ts_up:repeats=4:ip_id=zero
+# Googlevideo
+--filter-tcp=443
+--hostlist-domains=googlevideo.com
+--payload=tls_client_hello
+--lua-desync=fake:blob=zero4:tcp_ts=-600000:ip_id=zero:repeats=11
+--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero
 --new
 
-# General lists over TLS and HTTP
---filter-tcp=80,443 --filter-l7=tls,http
+# Youtube
+--filter-tcp=443
+--hostlist="%LISTS%list-google.txt"
+--payload=tls_client_hello
+--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:ip_id=zero:repeats=4
+--new
+
+# Domain TLS
+--filter-tcp=80,443
 --hostlist="%LISTS%list-general.txt" --hostlist="%LISTS%list-general-user.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-d10 --payload=tls_client_hello,http_req
---lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_ts_up:tcp_md5:repeats=4
+--payload=tls_client_hello,http_req
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_md5:repeats=4
 --new
 
-# QUIC, ipset-all
---filter-udp=443 --filter-l7=quic --ipset="%LISTS%ipset-all.txt"
+# IP Quic
+--filter-udp=443
+--ipset="%LISTS%ipset-all.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---payload=quic_initial --lua-desync=fake:blob=quic_google:repeats=6
+--payload=quic_initial
+--lua-desync=fake:blob=quic_google:repeats=6
 --new
 
-# TLS and HTTP, ipset-all
---filter-tcp=80,443,8443 --ipset="%LISTS%ipset-all.txt"
+# IP TLS
+--filter-tcp=80,443,8443
+--ipset="%LISTS%ipset-all.txt"
 --hostlist-exclude="%LISTS%list-exclude.txt" --hostlist-exclude="%LISTS%list-exclude-user.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-d10 --payload=tls_client_hello,http_req
---lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_ts_up:repeats=4
+--payload=tls_client_hello,http_req
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:repeats=4
 --new
 
-# Games over TCP (hostfakesplit leaves a payload without a host as it is)
---filter-tcp=%GameFilterTCP% --ipset="%LISTS%ipset-all.txt"
+# GameFilter TCP
+--filter-tcp=%GameFilterTCP%
+--ipset="%LISTS%ipset-all.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-n2 --payload=known,unknown
---lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:tcp_ts_up:repeats=4:payload=all
+--out-range=-n3
+--payload=tls_client_hello,http_req
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:repeats=4
 --new
 
-# Games over UDP
---filter-udp=%GameFilterUDP% --ipset="%LISTS%ipset-all.txt"
+# GameFilter UDP
+--filter-udp=%GameFilterUDP%
+--ipset="%LISTS%ipset-all.txt"
 --ipset-exclude="%LISTS%ipset-exclude.txt" --ipset-exclude="%LISTS%ipset-exclude-user.txt"
---out-range=-n1 --lua-desync=fake:blob=game_udp:repeats=12:payload=all
+--out-range=-n2
+--payload=all
+--lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all
