@@ -2,7 +2,7 @@
 
 Версии по [semver](https://semver.org/lang/ru/).
 
-## Не выпущено
+## 0.12.0
 
 - Копии стратегий для VPN в режиме TUN (Windows): у каждой встроенной стратегии zapret2 есть пара с `-tun` в конце
   имени (`general-tun`, `general (ALT13)-tun`), всего 26. В ней туннель VPN исключён из перехвата WinDivert
