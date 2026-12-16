@@ -25,15 +25,37 @@ export function zapret2Name(name: string): string | null {
   return name.startsWith(ZAPRET2) ? name.slice(ZAPRET2.length) : null;
 }
 
+/** What a clone of `name` is called before `uniqueName`: `ALT5 copy`; a `-tun` one stays one: `ALT5 copy-tun`. */
+export function cloneText(name: string): string {
+  const own = ownName(name);
+  const tun = /-tun$/i.test(own);
+  return `${copyStem(tun ? own.slice(0, -4) : own)} copy${tun ? "-tun" : ""}`;
+}
+
 /** The stem of a copy's name: `ALT5` for `zapret2:general (ALT5)` (a name with parentheses is refused), else the name without the prefix. */
 export function copyStem(name: string): string {
   const own = ownName(name);
   return /\((.+)\)$/.exec(own)?.[1] ?? own;
 }
 
-/** What a test run takes without names: strategies that parse. The built-in Flowseal copies count: since Flowseal left they are the main set. */
-export function defaultTestable(rows: { name: string; error: string | null }[]): string[] {
+/** The strategies a run can take: those that parse. */
+export function runnable(rows: { name: string; error: string | null }[]): string[] {
   return rows.filter((row) => row.error === null).map((row) => row.name);
+}
+
+/**
+ * What a test run takes without names: strategies that parse, the built-in Flowseal copies too (since Flowseal left they are the main set).
+ * The `-tun` ones are left out: tests run with the VPN's TUN off, and there each tests like the strategy it copies.
+ */
+export function defaultTestable(rows: { name: string; error: string | null; tun?: boolean }[]): string[] {
+  return runnable(rows.filter((row) => !row.tun));
+}
+
+/** The Tests tab's quick filter: every strategy, those without the TUN exclusion, or the `-tun` ones. */
+export type TunFilter = "all" | "plain" | "tun";
+
+export function tunMatch(row: { tun?: boolean }, filter: TunFilter): boolean {
+  return filter === "all" || (filter === "tun") === !!row.tun;
 }
 
 /** `"%LISTS%list-general.txt"` → `list-general.txt`. */

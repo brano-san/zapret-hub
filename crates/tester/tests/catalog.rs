@@ -82,7 +82,14 @@ fn zapret2_rows_carry_their_checks_and_results() {
         "{builtin:?}"
     );
     let mine = rows.last().unwrap();
-    assert!(!rows[1].flowseal_copy && rows[2].flowseal_copy);
+    // general, general-sni, then the Flowseal copies; on Windows each with its TUN twin after it.
+    let plain: Vec<_> = rows.iter().filter(|r| !r.tun).collect();
+    assert!(!plain[1].flowseal_copy && plain[2].flowseal_copy);
+    if cfg!(windows) {
+        assert_eq!(rows[1].name, "zapret2:general-tun");
+        assert!(rows[1].tun && !rows[1].custom && !rows[1].flowseal_copy);
+    }
+    assert!(!mine.tun);
     assert!(
         mine.custom && mine.active && mine.error.is_none(),
         "{mine:?}"

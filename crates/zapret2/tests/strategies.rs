@@ -51,7 +51,12 @@ fn built_in_ones_come_first_then_the_users_in_natural_order() {
 #[test]
 fn without_a_folder_there_are_the_built_in_ones() {
     let data = tempfile::tempdir().unwrap();
-    let names = names(data.path());
+    let all = names(data.path());
+    let names: Vec<(String, bool)> = all
+        .iter()
+        .filter(|(name, _)| !strategies::is_tun(name))
+        .cloned()
+        .collect();
     assert_eq!(
         names[..2],
         [
@@ -65,6 +70,18 @@ fn without_a_folder_there_are_the_built_in_ones() {
     assert!(names.contains(&("general (FAKE TLS AUTO ALT4)".to_owned(), true)));
     // general, general-sni and the 24 Flowseal copies.
     assert_eq!(names.len(), 26, "{names:?}");
+    // On Windows each one is followed by its TUN twin.
+    let twins = if cfg!(windows) { 26 } else { 0 };
+    assert_eq!(all.len(), 26 + twins, "{all:?}");
+    if cfg!(windows) {
+        assert_eq!(
+            all[..2],
+            [
+                ("general".to_owned(), true),
+                ("general-tun".to_owned(), true)
+            ]
+        );
+    }
 }
 
 #[test]
@@ -73,7 +90,7 @@ fn flowseal_copies_are_listed_in_natural_order() {
     let copies: Vec<String> = strategies::list(data.path())
         .unwrap()
         .into_iter()
-        .filter(|s| s.flowseal_copy)
+        .filter(|s| s.flowseal_copy && !s.tun)
         .map(|s| s.name)
         .collect();
     let mut sorted = copies.clone();
@@ -409,9 +426,14 @@ fn every_built_in_strategy_passes_the_static_check_and_names_files_that_exist() 
         .collect();
     assert!(builtin.len() > 2);
     for strategy in builtin {
+        let base = strategy
+            .name
+            .strip_suffix(strategies::TUN_SUFFIX)
+            .filter(|_| strategy.tun)
+            .unwrap_or(&strategy.name);
         assert_eq!(
             strategy.flowseal_copy,
-            !["general", "general-sni"].contains(&strategy.name.as_str()),
+            !["general", "general-sni"].contains(&base),
             "{}",
             strategy.name
         );
@@ -540,4 +562,57 @@ fn every_built_in_strategy_takes_discord_voice_ports() {
             strategy.name
         );
     }
+}
+
+/// The TUN twin: the arguments of the strategy it copies with `--wf-raw-filter` in front.
+#[cfg(windows)]
+#[test]
+fn every_built_in_strategy_has_a_tun_twin_that_leaves_the_tunnel_out() {
+    let data = tempfile::tempdir().unwrap();
+    let all = strategies::list(data.path()).unwrap();
+    let bases: Vec<_> = all.iter().filter(|s| s.builtin && !s.tun).collect();
+    assert_eq!(bases.len(), 26);
+    for base in bases {
+        let twin = all
+            .iter()
+            .find(|s| s.name == format!("{}-tun", base.name))
+            .unwrap_or_else(|| panic!("{} has no twin", base.name));
+        assert!(twin.builtin && twin.tun && !base.tun);
+        assert_eq!(twin.flowseal_copy, base.flowseal_copy);
+        let filter = format!("--wf-raw-filter=\"{}\"", strategies::TUN_FILTER);
+        assert_eq!(args(&twin.text), format!("{filter} {}", args(&base.text)));
+    }
+    let twin = strategies::find(data.path(), "GENERAL (alt13)-TUN").unwrap();
+    assert_eq!(twin.full_name(), "zapret2:general (ALT13)-tun");
+}
+
+#[test]
+fn a_name_is_for_tun_when_it_ends_in_dash_tun() {
+    for (name, tun) in [
+        ("general-tun", true),
+        ("zapret2:general (ALT13)-tun", true),
+        ("alt13-TUN", true),
+        ("-tun", false),
+        ("general", false),
+        ("tun", false),
+        ("general-tunnel", false),
+    ] {
+        assert_eq!(strategies::is_tun(name), tun, "{name}");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_named_like_a_tun_twin_is_skipped_and_other_tun_names_are_the_users() {
+    let home = tempfile::tempdir().unwrap();
+    let own = strategies::dir(home.path());
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("general (ALT11)-tun.txt"), "--wf-tcp-out=443").unwrap();
+    fs::write(own.join("alt13-tun.txt"), "--wf-tcp-out=443").unwrap();
+    let skipped = strategies::skipped(home.path());
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].0, "general (ALT11)-tun.txt");
+    let mine = strategies::find(home.path(), "alt13-tun").unwrap();
+    assert!(!mine.builtin && mine.tun);
+    assert!(claim(home.path(), "general-tun", true).is_err());
 }

@@ -430,6 +430,13 @@ export const S = {
     dpiHint: "Набор hyperion-cs: блокировка после 16–20 КБ. На время прогона ipset переключается в «любой IP».",
     group: "Стратегии",
     search: "Поиск стратегии",
+    tunFilter: "Режим VPN:",
+    tunAll: "Все",
+    tunPlain: "Без TUN",
+    tunOnly: "Для TUN",
+    tunPlainHint: "Обычные стратегии: тестируйте их с выключенным TUN у VPN.",
+    tunOnlyHint:
+      "Копии «-tun»: туннель VPN (Throne, 172.19.0.0/24) исключён из перехвата. Применяйте, когда VPN работает в режиме TUN; с выключенным TUN они тестируются как оригиналы.",
     chosen: (x: number, y: number) => `Выбрано: ${x} из ${y}`,
     games: "Доп. игры (Epic, DbD)",
     bestActive: (name: string) => `Лучшая уже применена: ${name}`,

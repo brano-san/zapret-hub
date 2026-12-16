@@ -32,6 +32,10 @@ pub struct StrategyRow {
     /// A built-in copy of a Flowseal strategy on zapret2: not run by default (the CLI and the Tests
     /// tab leave it out unless named).
     pub flowseal_copy: bool,
+    /// For a PC with a VPN in TUN mode: a name that ends in `-tun` (`zapret2::strategies::is_tun`).
+    /// `tests run` without names and the Tests tab's first ticks leave it out.
+    #[serde(default)]
+    pub tun: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -70,6 +74,7 @@ pub fn rows(
                 error: Some(problem),
                 last: None,
                 flowseal_copy: false,
+                tun: false,
             });
         }
     }
@@ -129,6 +134,7 @@ fn zapret2_row(
         sha256,
     );
     row.flowseal_copy = strategy.flowseal_copy;
+    row.tun = strategy.tun;
     (row, tail.ok())
 }
 
@@ -156,5 +162,6 @@ fn row(
         last,
         name,
         flowseal_copy: false,
+        tun: false,
     }
 }

@@ -300,6 +300,7 @@ pub fn save_zapret2(
         let (claimed, tail) =
             state.change(|| zapret2::service::check_save(&engine, &data, name, text, false))?;
         let saved = zapret2::strategies::Strategy {
+            tun: zapret2::strategies::is_tun(&claimed),
             name: claimed,
             text: text.to_owned(),
             builtin: false,

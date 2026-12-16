@@ -1105,12 +1105,13 @@ fn read_rule(name: &str, file: &Path) -> Result<router::rules::Rule, Fail> {
 }
 
 /// `tests run` without names: every strategy that passes its check, in the list's order (spec 7.1),
-/// the built-in copies of Flowseal's too: since Flowseal left they are the main set.
+/// the built-in copies of Flowseal's too: since Flowseal left they are the main set. The `-tun`
+/// ones are left out: run with the VPN's TUN off, as tests should be, each tests like its twin.
 fn runnable(rows: Value) -> Result<Vec<String>, Fail> {
     let rows: Vec<StrategyRow> = read(rows)?;
     Ok(rows
         .into_iter()
-        .filter(|row| row.error.is_none())
+        .filter(|row| row.error.is_none() && !row.tun)
         .map(|row| row.name)
         .collect())
 }
@@ -2193,6 +2194,7 @@ mod tests {
             { "name": "zapret2:broken", "custom": true, "active": false, "error": "--lua-desync calls nosuch", "last": null, "flowseal_copy": false },
             { "name": "zapret2:mine", "custom": true, "active": false, "error": null, "last": null, "flowseal_copy": false },
             { "name": "zapret2:general (ALT11)", "custom": false, "active": false, "error": null, "last": null, "flowseal_copy": true },
+            { "name": "zapret2:general (ALT11)-tun", "custom": false, "active": false, "error": null, "last": null, "flowseal_copy": true, "tun": true },
         ])
     }
 

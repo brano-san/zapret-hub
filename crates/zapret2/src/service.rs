@@ -195,6 +195,7 @@ pub fn save(
     let (name, tail) = check_save(engine, home, name, text, create)?;
     strategies::write(home, &name, text)?;
     let saved = Strategy {
+        tun: strategies::is_tun(&name),
         name,
         text: text.to_owned(),
         builtin: false,

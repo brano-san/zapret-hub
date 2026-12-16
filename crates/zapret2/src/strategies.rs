@@ -287,6 +287,16 @@ pub fn adopt_files(engine: &Engine, flowseal_root: &Path) -> Vec<String> {
     copied
 }
 
+/// What a built-in strategy's TUN twin is called: `general` → `general-tun`.
+pub const TUN_SUFFIX: &str = "-tun";
+
+/// The VPN tunnel left out of WinDivert's filter in a TUN twin: Throne's default TUN addresses
+/// (sing-box, `172.19.0.1/24` and `fdfe:dcba:9876::1/96`). A packet from or to them is the tunnel's
+/// inner leg: the VPN client sends it out again through the network card, where winws2 takes it
+/// (or, for a VPN route, it leaves encrypted). Desync on the inner leg is done twice and its fakes
+/// reach the VPN client's stack. winws2 ANDs `--wf-raw-filter` with the filter it builds.
+pub const TUN_FILTER: &str = "(ip and (ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.255) and (ip.DstAddr < 172.19.0.0 or ip.DstAddr > 172.19.0.255)) or (ipv6 and (ipv6.SrcAddr < fdfe:dcba:9876::0 or ipv6.SrcAddr > fdfe:dcba:9876::ffff:ffff) and (ipv6.DstAddr < fdfe:dcba:9876::0 or ipv6.DstAddr > fdfe:dcba:9876::ffff:ffff))";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Strategy {
     /// Without the prefix: `general`.
@@ -294,8 +304,11 @@ pub struct Strategy {
     /// As written: comment lines and placeholders kept.
     pub text: String,
     pub builtin: bool,
-    /// A built-in copy of a Flowseal strategy (`FLOWSEAL`): not in the default test run.
+    /// A built-in copy of a Flowseal strategy (`FLOWSEAL`), or its TUN twin.
     pub flowseal_copy: bool,
+    /// For a PC with a VPN in TUN mode: a name that ends in `-tun` (`is_tun`). The built-in ones
+    /// are the twins `tun_twin` makes.
+    pub tun: bool,
 }
 
 impl Strategy {
@@ -413,6 +426,7 @@ fn scan(home: &Path) -> anyhow::Result<Scan> {
                 text: text.trim_start_matches('\u{feff}').to_owned(),
                 builtin: false,
                 flowseal_copy: false,
+                tun: is_tun(stem),
             }),
             Err(err) => {
                 log::warn!("{} cannot be read and is skipped: {err}", path.display());
@@ -425,24 +439,69 @@ fn scan(home: &Path) -> anyhow::Result<Scan> {
     Ok((own, skipped))
 }
 
+/// Each built-in strategy, followed on Windows by its TUN twin.
 fn builtin() -> impl Iterator<Item = Strategy> {
     let table = |table: &'static [(&str, &str)], flowseal_copy| {
-        table.iter().map(move |(name, text)| Strategy {
-            name: (*name).to_owned(),
-            text: (*text).to_owned(),
-            builtin: true,
-            flowseal_copy,
+        table.iter().flat_map(move |(name, text)| {
+            let strategy = Strategy {
+                name: (*name).to_owned(),
+                text: (*text).to_owned(),
+                builtin: true,
+                flowseal_copy,
+                tun: false,
+            };
+            let twin = cfg!(windows).then(|| tun_twin(&strategy));
+            std::iter::once(strategy).chain(twin)
         })
     };
     // Natural order: the copies are added in it by hand.
     table(&BUILTIN, false).chain(table(&FLOWSEAL, true))
 }
 
+/// `strategy` for a PC with a VPN in TUN mode: the same text, with the tunnel left out of
+/// WinDivert's filter (`TUN_FILTER`) by a line before the first option. Windows only: on Linux
+/// nftables, not WinDivert, picks the packets (`nft`), and `--wf-*` options are dropped there.
+pub fn tun_twin(strategy: &Strategy) -> Strategy {
+    let mut text = String::new();
+    let mut added = false;
+    for line in strategy.text.trim_start_matches('\u{feff}').lines() {
+        let trimmed = line.trim();
+        if !added && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            text.push_str(&format!(
+                "# TUN: the VPN tunnel ({}{}) is left out: winws2 takes its traffic once, on the network card.\n",
+                PREFIX, strategy.name
+            ));
+            text.push_str(&format!("--wf-raw-filter=\"{TUN_FILTER}\"\n"));
+            added = true;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    Strategy {
+        name: format!("{}{TUN_SUFFIX}", strategy.name),
+        text,
+        builtin: strategy.builtin,
+        flowseal_copy: strategy.flowseal_copy,
+        tun: true,
+    }
+}
+
+/// A name for a PC with a VPN in TUN mode: it ends in `-tun`, built-in or the user's.
+pub fn is_tun(name: &str) -> bool {
+    let name = name.strip_prefix(PREFIX).unwrap_or(name);
+    name.len() > TUN_SUFFIX.len()
+        && name
+            .get(name.len() - TUN_SUFFIX.len()..)
+            .is_some_and(|end| end.eq_ignore_ascii_case(TUN_SUFFIX))
+}
+
 fn is_builtin(name: &str) -> bool {
-    BUILTIN
-        .iter()
-        .chain(&FLOWSEAL)
-        .any(|(builtin, _)| builtin.eq_ignore_ascii_case(name))
+    BUILTIN.iter().chain(&FLOWSEAL).any(|(builtin, _)| {
+        builtin.eq_ignore_ascii_case(name)
+            || (cfg!(windows)
+                && is_tun(name)
+                && builtin.eq_ignore_ascii_case(&name[..name.len() - TUN_SUFFIX.len()]))
+    })
 }
 
 /// The built-in zapret2 strategy that stands for a Flowseal `.bat` of 0.8.0: its copy of the same

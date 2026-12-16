@@ -2,7 +2,7 @@
   import { commands, type RunSummary, type Score, type StrategyRow, type Suite, type TestRun } from "$lib/ipc/bindings";
   import { call } from "$lib/api";
   import { app, change, refreshLive } from "$lib/app.svelte";
-  import { defaultTestable, estimateMinutes, ms, runDate, zapret2Name } from "$lib/format";
+  import { defaultTestable, estimateMinutes, ms, runDate, runnable, tunMatch, zapret2Name, type TunFilter } from "$lib/format";
   import { S } from "$lib/strings";
   import CopyButton from "../components/CopyButton.svelte";
   import RepeatsSelect from "../components/RepeatsSelect.svelte";
@@ -13,6 +13,7 @@
   let repeats = $state(1);
   let chosen = $state<string[]>([]);
   let search = $state("");
+  let tunFilter = $state<TunFilter>("all");
   let showGames = $state(false);
   let runs = $state<RunSummary[]>([]);
   let shown = $state<TestRun | null>(null);
@@ -25,7 +26,7 @@
   const running = $derived(app.overview?.service === "Running" ? app.overview.strategy : null);
   const visibleRuns = $derived(showAllHistory ? runs : runs.slice(0, HISTORY_LIMIT));
 
-  const usable = defaultTestable;
+  const usable = runnable;
   // Ticks or clears every strategy in `list`; the ticks outside it stay.
   function setGroup(list: StrategyRow[], on: boolean): void {
     const inGroup = new Set(list.map((row) => row.name));
@@ -37,8 +38,15 @@
     chosen = chosen.includes(name) ? chosen.filter((n) => n !== name) : [...chosen, name];
   }
 
-  /** The search matches the shown name, without the `zapret2:` prefix. */
-  const match = (row: StrategyRow) => (zapret2Name(row.name) ?? row.name).toLowerCase().includes(search.trim().toLowerCase());
+  /** The search matches the shown name, without the `zapret2:` prefix; the TUN filter keeps its kind. */
+  const match = (row: StrategyRow) =>
+    tunMatch(row, tunFilter) && (zapret2Name(row.name) ?? row.name).toLowerCase().includes(search.trim().toLowerCase());
+
+  const TUN_FILTERS: [TunFilter, string][] = [
+    ["all", S.tests.tunAll],
+    ["plain", S.tests.tunPlain],
+    ["tun", S.tests.tunOnly],
+  ];
 
   const suiteName = (value: Suite) => (value === "Standard" ? S.tests.standard : S.tests.dpi);
 
@@ -50,7 +58,7 @@
     rows = (await call(S.failed.strategies, commands.listStrategies())) ?? [];
     runs = (await call(S.failed.runs, commands.listRuns())) ?? [];
     if (!picked && rows.length > 0) {
-      chosen = usable(rows);
+      chosen = defaultTestable(rows);
       picked = true;
     }
     if (!shown && runs[0]) await openRun(runs[0].id);
@@ -118,6 +126,15 @@
         <button type="button" onclick={() => setGroup(rows.filter(match), false)}>{S.tests.none}</button>
         <input class="search" bind:value={search} placeholder={S.tests.search} aria-label={S.tests.search} />
         <span class="muted">{S.tests.chosen(chosen.length, usable(rows).length)}</span>
+      </div>
+      <div class="group" role="group" aria-label={S.tests.tunFilter}>
+        <span class="muted">{S.tests.tunFilter}</span>
+        {#each TUN_FILTERS as [value, label] (value)}
+          <button type="button" class:primary={tunFilter === value} aria-pressed={tunFilter === value} onclick={() => (tunFilter = value)}>
+            {label}
+          </button>
+        {/each}
+        <span class="muted">{tunFilter === "tun" ? S.tests.tunOnlyHint : tunFilter === "plain" ? S.tests.tunPlainHint : ""}</span>
       </div>
       <div class="choices">
         {#each rows.filter(match) as row (row.name)}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Fix, Rule, StrategyResult } from "./ipc/bindings";
-import { copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
+import { cloneText, copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, runnable, tunMatch, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
 import { S } from "./strings";
 
 describe("blockSummary", () => {
@@ -35,10 +35,39 @@ describe("copyStem", () => {
   });
 });
 
+describe("cloneText", () => {
+  it("names a clone after the copy and keeps -tun last", () => {
+    expect(cloneText("zapret2:general (ALT5)")).toBe("ALT5 copy");
+    expect(cloneText("zapret2:general (ALT5)-tun")).toBe("ALT5 copy-tun");
+    expect(cloneText("zapret2:general-tun")).toBe("general copy-tun");
+    expect(cloneText("zapret2:mine")).toBe("mine copy");
+  });
+});
+
 describe("defaultTestable", () => {
   it("leaves out broken strategies, keeps the Flowseal copies", () => {
     const row = (name: string, error: string | null, flowseal_copy: boolean) => ({ name, error, flowseal_copy });
     expect(defaultTestable([row("general", null, false), row("zapret2:general (ALT5)", null, true), row("bad", "oops", false), row("zapret2:mine", null, false)])).toEqual(["general", "zapret2:general (ALT5)", "zapret2:mine"]);
+  });
+
+  it("leaves out the -tun ones, which runnable keeps", () => {
+    const rows = [
+      { name: "zapret2:general", error: null, tun: false },
+      { name: "zapret2:general-tun", error: null, tun: true },
+      { name: "zapret2:broken-tun", error: "oops", tun: true },
+    ];
+    expect(defaultTestable(rows)).toEqual(["zapret2:general"]);
+    expect(runnable(rows)).toEqual(["zapret2:general", "zapret2:general-tun"]);
+  });
+});
+
+describe("tunMatch", () => {
+  it("shows every row, those without TUN or the -tun ones", () => {
+    const plain = { tun: false };
+    const tun = { tun: true };
+    expect([tunMatch(plain, "all"), tunMatch(tun, "all")]).toEqual([true, true]);
+    expect([tunMatch(plain, "plain"), tunMatch(tun, "plain")]).toEqual([true, false]);
+    expect([tunMatch(plain, "tun"), tunMatch(tun, "tun")]).toEqual([false, true]);
   });
 });
 

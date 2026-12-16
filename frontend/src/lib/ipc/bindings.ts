@@ -993,6 +993,11 @@ export type StrategyRow = {
 	 *  tab leave it out unless named).
 	 */
 	flowseal_copy: boolean,
+	/**
+	 *  For a PC with a VPN in TUN mode: a name that ends in `-tun` (`zapret2::strategies::is_tun`).
+	 *  `tests run` without names and the Tests tab's first ticks leave it out.
+	 */
+	tun?: boolean,
 };
 
 export type Suite = "Standard" | "Dpi";
