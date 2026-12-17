@@ -579,7 +579,7 @@ fn every_built_in_strategy_has_a_tun_twin_that_leaves_the_tunnel_out() {
             .unwrap_or_else(|| panic!("{} has no twin", base.name));
         assert!(twin.builtin && twin.tun && !base.tun);
         assert_eq!(twin.flowseal_copy, base.flowseal_copy);
-        let filter = format!("--wf-raw-filter=\"{}\"", strategies::TUN_FILTER);
+        let filter = format!("--wf-raw-filter=\"{}\"", strategies::TUN_PLACEHOLDER);
         assert_eq!(args(&twin.text), format!("{filter} {}", args(&base.text)));
     }
     let twin = strategies::find(data.path(), "GENERAL (alt13)-TUN").unwrap();
@@ -615,4 +615,42 @@ fn a_file_named_like_a_tun_twin_is_skipped_and_other_tun_names_are_the_users() {
     let mine = strategies::find(home.path(), "alt13-tun").unwrap();
     assert!(!mine.builtin && mine.tun);
     assert!(claim(home.path(), "general-tun", true).is_err());
+}
+
+#[test]
+fn the_tun_filter_leaves_out_the_known_and_the_found_tunnels() {
+    use std::net::IpAddr;
+    let known = strategies::tun_filter(&[]);
+    assert_eq!(
+        known,
+        "(ip and (ip.SrcAddr < 172.18.0.0 or ip.SrcAddr > 172.18.0.3) and (ip.DstAddr < 172.18.0.0 or ip.DstAddr > 172.18.0.3) \
+         and (ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.255) and (ip.DstAddr < 172.19.0.0 or ip.DstAddr > 172.19.0.255) \
+         and (ip.SrcAddr < 198.18.0.0 or ip.SrcAddr > 198.19.255.255) and (ip.DstAddr < 198.18.0.0 or ip.DstAddr > 198.19.255.255)) \
+         or (ipv6 and (ipv6.SrcAddr < fdfe:dcba:9876::0 or ipv6.SrcAddr > fdfe:dcba:9876::ffff:ffff) \
+         and (ipv6.DstAddr < fdfe:dcba:9876::0 or ipv6.DstAddr > fdfe:dcba:9876::ffff:ffff))"
+    );
+    // A WireGuard address and an IPv6 one are added; Throne's own is already covered.
+    let found: Vec<IpAddr> = ["10.8.0.2", "172.19.0.1", "fd00:1::2"]
+        .iter()
+        .map(|ip| ip.parse().unwrap())
+        .collect();
+    let filter = strategies::tun_filter(&found);
+    assert!(
+        filter.contains("ip.SrcAddr != 10.8.0.2 and ip.DstAddr != 10.8.0.2)"),
+        "{filter}"
+    );
+    assert!(
+        filter.contains("ipv6.SrcAddr != fd00:1::2 and ipv6.DstAddr != fd00:1::2)"),
+        "{filter}"
+    );
+    assert_eq!(filter.matches("172.19.0.1").count(), 0, "{filter}");
+}
+
+#[test]
+fn the_runtime_fills_the_tun_placeholder_and_keeps_other_lines() {
+    let tail = "--wf-raw-filter=\"%tun_filter%\" --wf-tcp-out=443";
+    let filled = strategies::runtime(tail);
+    assert!(filled.starts_with("--wf-raw-filter=\"(ip and "), "{filled}");
+    assert!(filled.ends_with("\" --wf-tcp-out=443"), "{filled}");
+    assert_eq!(strategies::runtime("--wf-tcp-out=443"), "--wf-tcp-out=443");
 }

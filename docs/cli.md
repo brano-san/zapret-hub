@@ -468,7 +468,8 @@ Zapret Hub работает только на zapret2: Flowseal больше н�
 (`zapret2:general`, `zapret2:general-sni`, затем 24 копии стратегий Flowseal 2.0.0 — `zapret2:general (ALT5)`,
 `zapret2:general (Flowseal)` и т.д., у них `flowseal_copy: true`), потом свои. В Windows за каждой встроенной идёт
 её копия для VPN в режиме TUN с `-tun` в конце имени (`zapret2:general-tun`, `zapret2:general (ALT13)-tun`): тот же
-текст и строка `--wf-raw-filter`, которая исключает туннель из перехвата (README, «zapret2»). У таких строк и у своих
+текст и строка `--wf-raw-filter="%TUN_FILTER%"`, которая исключает туннель из перехвата; фильтр хаб собирает при запуске
+`winws2` из адресов туннельных адаптеров ПК и адресов TUN популярных клиентов (README, «zapret2»). У таких строк и у своих
 стратегий с именем на `-tun` — `tun: true`. Клон копии сохраняется под именем без скобок, например `ALT5 copy`
 (`ALT5 copy-tun` у копии `-tun`). Имя без префикса `zapret2:` (`"general (ALT11)"`) — ошибка, код 1.
 

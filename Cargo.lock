@@ -5176,6 +5176,7 @@ dependencies = [
  "anyhow",
  "exec",
  "log",
+ "probe",
  "serde",
  "specta",
  "tempfile",

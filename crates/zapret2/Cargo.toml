@@ -10,6 +10,7 @@ description = "bol-van/zapret2 as Zapret Hub's engine: its folder, strategies, c
 [dependencies]
 exec.workspace = true
 zapret.workspace = true
+probe.workspace = true
 anyhow.workspace = true
 log.workspace = true
 serde.workspace = true

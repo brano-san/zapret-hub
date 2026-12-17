@@ -60,7 +60,7 @@ pub fn launch_text(engine2: &Engine, text: &str) -> anyhow::Result<Launch> {
         #[cfg(target_os = "linux")]
         tail: queue.args.clone(),
         #[cfg(windows)]
-        tail,
+        tail: zapret2::strategies::runtime(&tail),
         zapret2: true,
         #[cfg(target_os = "linux")]
         queue,

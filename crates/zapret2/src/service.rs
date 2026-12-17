@@ -28,11 +28,11 @@ pub fn dry_run_args(tail: &str) -> String {
     format!("{tail} --dry-run")
 }
 
-/// The tail as this system's engine reads it: as it is on Windows; on Linux without `--wf-*`,
-/// with the queue (`nft::translate`).
+/// The tail as this system's engine reads it: on Windows with the TUN filter filled in
+/// (`strategies::runtime`); on Linux without `--wf-*`, with the queue (`nft::translate`).
 #[cfg(windows)]
 fn engine_args(tail: &str) -> anyhow::Result<String> {
-    Ok(tail.to_owned())
+    Ok(strategies::runtime(tail))
 }
 
 #[cfg(target_os = "linux")]
@@ -45,10 +45,14 @@ pub fn intercept_args(tail: &str) -> String {
     format!("{tail} --intercept=0")
 }
 
-/// The service's `binPath`: `"<winws2.exe>" <tail>`.
+/// The service's `binPath`: `"<winws2.exe>" <tail>`, the TUN filter filled in (`strategies::runtime`).
 #[cfg(windows)]
 pub fn bin_path(engine: &Engine, tail: &str) -> String {
-    format!("\"{}\" {tail}", engine.exe().display())
+    format!(
+        "\"{}\" {}",
+        engine.exe().display(),
+        strategies::runtime(tail)
+    )
 }
 
 /// The service's `ExecStart`: the engine and `tail` (as the engine reads it) split the way

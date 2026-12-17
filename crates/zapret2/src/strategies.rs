@@ -1,6 +1,7 @@
 //! zapret2 strategies (zapret2 spec 5): the built-in texts and the user's `<zapret2 folder>\strategies\<name>.txt`,
 //! the command line a text becomes, and the static part of the check.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
@@ -290,12 +291,112 @@ pub fn adopt_files(engine: &Engine, flowseal_root: &Path) -> Vec<String> {
 /// What a built-in strategy's TUN twin is called: `general` → `general-tun`.
 pub const TUN_SUFFIX: &str = "-tun";
 
-/// The VPN tunnel left out of WinDivert's filter in a TUN twin: Throne's default TUN addresses
-/// (sing-box, `172.19.0.1/24` and `fdfe:dcba:9876::1/96`). A packet from or to them is the tunnel's
-/// inner leg: the VPN client sends it out again through the network card, where winws2 takes it
-/// (or, for a VPN route, it leaves encrypted). Desync on the inner leg is done twice and its fakes
-/// reach the VPN client's stack. winws2 ANDs `--wf-raw-filter` with the filter it builds.
-pub const TUN_FILTER: &str = "(ip and (ip.SrcAddr < 172.19.0.0 or ip.SrcAddr > 172.19.0.255) and (ip.DstAddr < 172.19.0.0 or ip.DstAddr > 172.19.0.255)) or (ipv6 and (ipv6.SrcAddr < fdfe:dcba:9876::0 or ipv6.SrcAddr > fdfe:dcba:9876::ffff:ffff) and (ipv6.DstAddr < fdfe:dcba:9876::0 or ipv6.DstAddr > fdfe:dcba:9876::ffff:ffff))";
+/// The placeholder of a TUN twin's `--wf-raw-filter`: the hub fills it in when winws2 starts (`runtime`),
+/// not in `tail`, so a strategy's hash, and with it its test results, do not change with the VPN.
+pub const TUN_PLACEHOLDER: &str = "%TUN_FILTER%";
+
+/// The default TUN addresses of common VPN clients, left out even when their TUN is off at the start
+/// (`tun_filter`): sing-box's example and v2rayN (`172.18.0.1/30`), Throne, NekoBox and Hiddify
+/// (`172.19.0.1/24`, `/28`), mihomo and Clash (`198.18.0.1/30`, fake-ip `198.18.0.0/16`: the
+/// benchmark range `198.18.0.0/15`, never on the internet), sing-box's IPv6 (`fdfe:dcba:9876::1/126`, Throne
+/// `/96`). Any other client's are found on its adapter.
+pub const TUN_DEFAULTS: [(IpAddr, IpAddr); 4] = [
+    (
+        IpAddr::V4(Ipv4Addr::new(172, 18, 0, 0)),
+        IpAddr::V4(Ipv4Addr::new(172, 18, 0, 3)),
+    ),
+    (
+        IpAddr::V4(Ipv4Addr::new(172, 19, 0, 0)),
+        IpAddr::V4(Ipv4Addr::new(172, 19, 0, 255)),
+    ),
+    (
+        IpAddr::V4(Ipv4Addr::new(198, 18, 0, 0)),
+        IpAddr::V4(Ipv4Addr::new(198, 19, 255, 255)),
+    ),
+    (
+        IpAddr::V6(Ipv6Addr::new(0xfdfe, 0xdcba, 0x9876, 0, 0, 0, 0, 0)),
+        IpAddr::V6(Ipv6Addr::new(
+            0xfdfe, 0xdcba, 0x9876, 0, 0, 0, 0xffff, 0xffff,
+        )),
+    ),
+];
+
+/// At most this many found tunnel addresses go into the filter: WinDivert's filter is short.
+const TUN_FOUND_MAX: usize = 16;
+
+/// The WinDivert filter of a TUN twin: no packet from or to a VPN tunnel. A packet from or to a tunnel's
+/// address is its inner leg: the VPN client sends it out again by the network card, where winws2 takes it (or,
+/// for a VPN route, it leaves encrypted); desync on the inner leg is done twice and its fakes reach the VPN
+/// client's stack. The tunnel: `TUN_DEFAULTS` and `found`, the addresses of the PC's tunnel adapters
+/// (`probe::tunnels`), whatever the client. winws2 ANDs `--wf-raw-filter` with the filter it builds.
+pub fn tun_filter(found: &[IpAddr]) -> String {
+    let key = |ip: &IpAddr| match ip {
+        IpAddr::V4(v4) => u128::from(u32::from(*v4)),
+        IpAddr::V6(v6) => u128::from(*v6),
+    };
+    let covered = |ip: &IpAddr| {
+        TUN_DEFAULTS.iter().any(|(from, to)| {
+            from.is_ipv4() == ip.is_ipv4() && (key(from)..=key(to)).contains(&key(ip))
+        })
+    };
+    let mut ranges: Vec<(IpAddr, IpAddr)> = TUN_DEFAULTS.to_vec();
+    ranges.extend(
+        found
+            .iter()
+            .filter(|ip| !covered(ip))
+            .take(TUN_FOUND_MAX)
+            .map(|ip| (*ip, *ip)),
+    );
+    let text = |ip: &IpAddr| match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        // WinDivert does not read a trailing `::`.
+        IpAddr::V6(v6) => {
+            let text = v6.to_string();
+            if text.ends_with("::") {
+                format!("{text}0")
+            } else {
+                text
+            }
+        }
+    };
+    let family = |v4: bool| {
+        let field = if v4 { "ip" } else { "ipv6" };
+        let parts: Vec<String> = ranges
+            .iter()
+            .filter(|(from, _)| from.is_ipv4() == v4)
+            .map(|(from, to)| {
+                let (from, to) = (text(from), text(to));
+                if from == to {
+                    format!("{field}.SrcAddr != {from} and {field}.DstAddr != {from}")
+                } else {
+                    format!(
+                        "({field}.SrcAddr < {from} or {field}.SrcAddr > {to}) and ({field}.DstAddr < {from} or {field}.DstAddr > {to})"
+                    )
+                }
+            })
+            .collect();
+        format!("({field} and {})", parts.join(" and "))
+    };
+    format!("{} or {}", family(true), family(false))
+}
+
+/// The command line as winws2 gets it: `tail` with `TUN_PLACEHOLDER` filled in by `tun_filter` and the
+/// tunnel adapters there are now. The service keeps what it got at «Применить»: apply a TUN twin with the VPN
+/// on for a client whose addresses `TUN_DEFAULTS` does not know.
+pub fn runtime(tail: &str) -> String {
+    if !tail
+        .to_ascii_lowercase()
+        .contains(&TUN_PLACEHOLDER.to_ascii_lowercase())
+    {
+        return tail.to_owned();
+    }
+    let found = probe::tunnels::addresses();
+    log::info!(
+        "TUN filter: {} tunnel address(es) found on the PC",
+        found.len()
+    );
+    replace_ci(tail, TUN_PLACEHOLDER, &tun_filter(&found))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Strategy {
@@ -459,7 +560,7 @@ fn builtin() -> impl Iterator<Item = Strategy> {
 }
 
 /// `strategy` for a PC with a VPN in TUN mode: the same text, with the tunnel left out of
-/// WinDivert's filter (`TUN_FILTER`) by a line before the first option. Windows only: on Linux
+/// WinDivert's filter (`TUN_PLACEHOLDER`, `tun_filter`) by a line before the first option. Windows only: on Linux
 /// nftables, not WinDivert, picks the packets (`nft`), and `--wf-*` options are dropped there.
 pub fn tun_twin(strategy: &Strategy) -> Strategy {
     let mut text = String::new();
@@ -471,7 +572,7 @@ pub fn tun_twin(strategy: &Strategy) -> Strategy {
                 "# TUN: the VPN tunnel ({}{}) is left out: winws2 takes its traffic once, on the network card.\n",
                 PREFIX, strategy.name
             ));
-            text.push_str(&format!("--wf-raw-filter=\"{TUN_FILTER}\"\n"));
+            text.push_str(&format!("--wf-raw-filter=\"{TUN_PLACEHOLDER}\"\n"));
             added = true;
         }
         text.push_str(line);
