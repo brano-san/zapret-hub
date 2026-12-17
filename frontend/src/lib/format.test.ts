@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Fix, Rule, StrategyResult } from "./ipc/bindings";
-import { cloneText, copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, runnable, tunPick, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
+import { cloneText, copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, runnable, tunPick, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, windivertStuck, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
 import { S } from "./strings";
 
 describe("blockSummary", () => {
@@ -130,6 +130,18 @@ describe("uniqueName", () => {
     expect(ownName("zapret2:mine")).toBe("mine");
     expect(ownName("general (HUB my one)")).toBe("my one");
     expect(ownName("general (ALT11)")).toBe("general (ALT11)");
+  });
+});
+
+describe("windivertStuck", () => {
+  it("knows FWP_E_IN_USE from winws2 and from the service", () => {
+    expect(windivertStuck("windivert: error opening filter: The object is referenced by other objects so cannot be deleted.")).toBe(true);
+    expect(windivertStuck("zapret2 stopped right after the start: 0x8032000A FWP_E_IN_USE, WinDivert does not open")).toBe(true);
+    expect(localizeError("zapret2 stopped right after the start: 0x8032000A FWP_E_IN_USE")).toContain(S.tests.windivertStuck);
+    expect(windivertStuck("winws2.exe exited (exit code: 1)")).toBe(false);
+    expect(windivertStuck(null)).toBe(false);
+    const refused = "WinDivert does not open a new filter (FWP_E_IN_USE) until Windows restarts; nothing was stopped: the running zapret2 service keeps working";
+    expect(localizeError(refused)).toBe(`${S.tests.windivertCanary}\n\n${refused}`);
   });
 });
 

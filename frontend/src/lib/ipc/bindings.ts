@@ -726,6 +726,8 @@ export type Overview = {
 	service_name: string,
 	service: SvcState,
 	windivert: SvcState,
+	/**  The service stopped on WinDivert's `FWP_E_IN_USE`: zapret is off until Windows restarts. */
+	windivert_stuck: boolean,
 	/**  That service's process: `winws2.exe`. */
 	winws_running: boolean,
 	strategy: string | null,

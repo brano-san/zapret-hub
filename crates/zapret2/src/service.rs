@@ -152,7 +152,49 @@ pub fn prepare(engine: &Engine, home: &Path, name: &str) -> anyhow::Result<(Stra
     let strategy = strategies::find(home, name)?;
     let tail = strategies::tail(engine, &strategy.text)?;
     validate(engine, &tail)?;
+    windivert_canary(engine)?;
     Ok((strategy, tail))
+}
+
+/// The marker of `windivert_canary`'s refusal, for the window's text.
+pub const CANARY_REFUSED: &str = "nothing was stopped";
+
+/// Whether WinDivert opens a real filter now, before anything stops zapret2. Once WinDivert is stuck
+/// (`FWP_E_IN_USE`) no new handle opens until Windows restarts, while a running service keeps working: stopping it
+/// for a test run, an apply or a restart would leave zapret off. `--intercept=0` does not tell (its empty filter
+/// opens); this is a winws2 with a real filter no packet matches (TCP from port 1 to port 1), stopped once it
+/// captures or after 5 s. Only `FWP_E_IN_USE` refuses: any other failure is logged and the action goes on.
+#[cfg(windows)]
+pub fn windivert_canary(engine: &Engine) -> anyhow::Result<()> {
+    let tail = format!(
+        "--chdir=\"{}\" --wf-tcp-out=1 --wf-raw-filter=\"tcp.SrcPort == 1 and tcp.DstPort == 1\" --wf-dup-check=0",
+        engine.root().display()
+    );
+    let mut winws = match zapret::procs::Winws::start(engine.exe(), engine.root(), &tail) {
+        Ok(winws) => winws,
+        Err(err) => {
+            log::warn!("the WinDivert check did not start: {err}");
+            return Ok(());
+        }
+    };
+    match winws.wait_ready(Duration::from_secs(5)) {
+        Ok(()) => {
+            winws.stop();
+            Ok(())
+        }
+        Err(output) if output.contains("referenced by other objects") => anyhow::bail!(
+            "WinDivert does not open a new filter (FWP_E_IN_USE) until Windows restarts; {CANARY_REFUSED}: the running zapret2 service keeps working"
+        ),
+        Err(output) => {
+            log::warn!("the WinDivert check failed, going on: {output}");
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn windivert_canary(_engine: &Engine) -> anyhow::Result<()> {
+    Ok(())
 }
 
 /// «Применить» after `prepare`: the service, and after 2 s the quick check (spec 6).

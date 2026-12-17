@@ -28,6 +28,8 @@ pub struct Overview {
     pub service_name: String,
     pub service: SvcState,
     pub windivert: SvcState,
+    /// The service stopped on WinDivert's `FWP_E_IN_USE`: zapret is off until Windows restarts.
+    pub windivert_stuck: bool,
     /// That service's process: `winws2.exe`.
     pub winws_running: bool,
     pub strategy: Option<String>,

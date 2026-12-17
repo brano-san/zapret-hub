@@ -53,6 +53,53 @@ fn open(name: &str, access: u32) -> Option<Handle> {
 
 /// State and process id; `None` when the service does not exist.
 pub fn status(name: &str) -> Option<(SvcState, u32)> {
+    let status = query(name)?;
+    let state = match status.dwCurrentState {
+        SERVICE_STOPPED => SvcState::Stopped,
+        SERVICE_START_PENDING => SvcState::StartPending,
+        SERVICE_STOP_PENDING => SvcState::StopPending,
+        SERVICE_RUNNING => SvcState::Running,
+        _ => SvcState::Other,
+    };
+    Some((state, status.dwProcessId))
+}
+
+/// What a stopped service exited with: its own code when it says so (`ERROR_SERVICE_SPECIFIC_ERROR`), else the
+/// Win32 one. `None`: no service, or 0.
+fn exit_code(name: &str) -> Option<u32> {
+    const ERROR_SERVICE_SPECIFIC_ERROR: u32 = 1066;
+    let status = query(name)?;
+    let code = if status.dwWin32ExitCode == ERROR_SERVICE_SPECIFIC_ERROR {
+        status.dwServiceSpecificExitCode
+    } else {
+        status.dwWin32ExitCode
+    };
+    (code != 0).then_some(code)
+}
+
+/// WinDivert's `FWP_E_IN_USE`: once a WinDivert handle cannot open with it, none does until Windows restarts.
+pub const FWP_E_IN_USE: u32 = 0x8032_000A;
+
+/// The service stopped on WinDivert's `FWP_E_IN_USE`: zapret does not work until Windows restarts.
+pub fn windivert_stuck(name: &str) -> bool {
+    state(name) == SvcState::Stopped && exit_code(name) == Some(FWP_E_IN_USE)
+}
+
+/// Why a service that `net start` reported started is stopped a moment later.
+fn died_error(name: &str) -> anyhow::Error {
+    match exit_code(name) {
+        Some(FWP_E_IN_USE) => anyhow::anyhow!(
+            "{name} stopped right after the start: 0x8032000A FWP_E_IN_USE, WinDivert does not open until Windows restarts: restart the PC"
+        ),
+        Some(code) => anyhow::anyhow!(
+            "{name} stopped right after the start: 0x{code:08X} {}",
+            std::io::Error::from_raw_os_error(code as i32)
+        ),
+        None => anyhow::anyhow!("{name} stopped right after the start"),
+    }
+}
+
+fn query(name: &str) -> Option<SERVICE_STATUS_PROCESS> {
     let service = open(name, SERVICE_QUERY_STATUS)?;
     let mut buf = vec![0u8; size_of::<SERVICE_STATUS_PROCESS>()];
     let mut needed = 0u32;
@@ -67,15 +114,7 @@ pub fn status(name: &str) -> Option<(SvcState, u32)> {
     }
     .ok()?;
     // SAFETY: the call above filled one SERVICE_STATUS_PROCESS.
-    let status = unsafe { std::ptr::read_unaligned(buf.as_ptr().cast::<SERVICE_STATUS_PROCESS>()) };
-    let state = match status.dwCurrentState {
-        SERVICE_STOPPED => SvcState::Stopped,
-        SERVICE_START_PENDING => SvcState::StartPending,
-        SERVICE_STOP_PENDING => SvcState::StopPending,
-        SERVICE_RUNNING => SvcState::Running,
-        _ => SvcState::Other,
-    };
-    Some((state, status.dwProcessId))
+    Some(unsafe { std::ptr::read_unaligned(buf.as_ptr().cast::<SERVICE_STATUS_PROCESS>()) })
 }
 
 fn key(name: &str) -> String {
@@ -235,9 +274,18 @@ pub fn remove() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `net start`, then 3 s of watching: winws2 reports itself started and may die a moment later, when WinDivert
+/// does not open (`died_error`).
 pub fn start(name: &str) -> anyhow::Result<()> {
-    if state(name) != SvcState::Running {
-        cmd("net", &["start", name])?.check()?;
+    if state(name) == SvcState::Running {
+        return Ok(());
+    }
+    cmd("net", &["start", name])?.check()?;
+    for _ in 0..6 {
+        std::thread::sleep(Duration::from_millis(500));
+        if state(name) == SvcState::Stopped {
+            return Err(died_error(name));
+        }
     }
     Ok(())
 }

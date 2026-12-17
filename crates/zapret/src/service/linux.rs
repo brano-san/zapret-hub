@@ -400,6 +400,11 @@ pub fn remove() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// WinDivert is Windows' only: nfqws2 has no such state.
+pub fn windivert_stuck(_name: &str) -> bool {
+    false
+}
+
 pub fn start(name: &str) -> anyhow::Result<()> {
     if state(name) != SvcState::Running {
         crate::root::check("systemctl", &["start", &unit_name(name)])?;

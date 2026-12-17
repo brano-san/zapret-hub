@@ -109,6 +109,7 @@
       {:else if o.zapret2.error}
         <pre class="bad">{o.zapret2.error}</pre>
       {/if}
+      {#if o.windivert_stuck}<p class="bad">{S.tests.windivertStuck}</p>{/if}
       {#if running && !o.winws_running}<p class="warn">{S.overview.winwsMissing}</p>{/if}
       {#if o.service === "StopPending" || o.windivert === "StopPending"}<p class="warn">{S.overview.stopPending}</p>{/if}
 

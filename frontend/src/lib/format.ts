@@ -179,8 +179,16 @@ export function ownName(name: string): string {
   return zapret2Name(name) ?? /\(HUB (.+)\)$/.exec(name)?.[1] ?? name;
 }
 
+/** WinDivert's `FWP_E_IN_USE`, as winws2 (`error opening filter: The object is referenced…`) or the service (`zapret::service::FWP_E_IN_USE`) says it: no WinDivert opens until Windows restarts. */
+export function windivertStuck(text: string | null | undefined): boolean {
+  return !!text && (text.includes("FWP_E_IN_USE") || text.includes("referenced by other objects"));
+}
+
 /** A known error of the app, said in Russian above the original; the rest as written. */
 export function localizeError(text: string): string {
+  // `zapret2::service::CANARY_REFUSED`: refused before anything stopped.
+  if (windivertStuck(text) && text.includes("nothing was stopped")) return `${S.tests.windivertCanary}\n\n${text}`;
+  if (windivertStuck(text)) return `${S.tests.windivertStuck}\n\n${text}`;
   if (text.includes("a name is 1-40")) return `${S.names.invalid}\n\n${text}`;
   if (text.includes("is a Windows device name")) return `${S.names.device}\n\n${text}`;
   // `zapret::release::DEFENDER`.

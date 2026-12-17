@@ -82,7 +82,14 @@ pub fn apply_best(app: &AppHandle) -> anyhow::Result<QuickCheck> {
 }
 
 pub fn restart(app: &AppHandle) -> anyhow::Result<QuickCheck> {
+    let engine = state(app).engine2_required().ok();
     let result = state(app).change(|| {
+        // A running zapret2 is stopped only when WinDivert will open again.
+        if zapret::service::state(active().0) == SvcState::Running
+            && let Some(engine) = &engine
+        {
+            zapret2::service::windivert_canary(engine)?;
+        }
         zapret::service::restart(active().0)?;
         // winws2 needs a moment before it intercepts anything (spec 5.4).
         std::thread::sleep(Duration::from_secs(2));
@@ -328,6 +335,7 @@ pub fn overview(app: &AppHandle) -> Overview {
         service_name: service.to_owned(),
         service: zapret::service::state(service),
         windivert: zapret::service::state("WinDivert"),
+        windivert_stuck: zapret::service::windivert_stuck(service),
         winws_running: zapret::procs::is_running(image),
         strategy: zapret::service::strategy(),
         zapret2: zapret2::info(settings.zapret2_dir.as_deref()),

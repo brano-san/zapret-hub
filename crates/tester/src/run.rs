@@ -97,6 +97,10 @@ pub fn run(
     };
     not_canceled()?;
     let work = prepare(data_dir, request, socks5)?;
+    // While zapret2 still runs: a stuck WinDivert would fail every strategy and then the restore.
+    if let Some(engine) = engine2 {
+        zapret2::service::windivert_canary(engine)?;
+    }
     not_canceled()?;
     let pending = pending_path(data_dir);
     // An earlier pending.json is restored first; when that fails nothing starts (spec 10).

@@ -3,11 +3,11 @@
 
 use std::net::IpAddr;
 
-/// Every unicast address on an interface of a tunnel type (`ping::WINDOWS_TUNNELS`), up or not, without
+/// Every unicast address on an interface of a tunnel type (`uplink::WINDOWS_TUNNELS`), up or not, without
 /// link-local, loopback and IPv4-mapped ones. Windows only: elsewhere none.
 #[cfg(windows)]
 pub fn addresses() -> Vec<IpAddr> {
-    use crate::ping::WINDOWS_TUNNELS;
+    use crate::uplink::WINDOWS_TUNNELS;
     use std::collections::HashMap;
     use std::net::{Ipv4Addr, Ipv6Addr};
     use windows::Win32::Foundation::NO_ERROR;

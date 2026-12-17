@@ -59,10 +59,25 @@ pub struct CheckResult {
     pub stderr: String,
 }
 
+/// The host of an `http(s)://host[:port]/...` URL.
+pub fn url_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(v6),
+        None => authority.split(':').next().unwrap_or(authority),
+    }
+}
+
 /// `-I -s -m 4 --connect-timeout 2 -o NUL -w "%{http_code} %{time_total}" --show-error`, then the
-/// kind's arguments and the URL. Only `%{time_total}` is added to the script's request.
+/// kind's arguments and the URL. Only `%{time_total}` is added to the script's request. The request leaves by
+/// the PC's own uplink, around a VPN's TUN (`uplink::curl_args`).
 pub fn check(url: &str, kind: CheckKind, cancel: Option<&AtomicBool>) -> CheckResult {
     let mut cmd = Command::new(CURL);
+    cmd.args(crate::uplink::curl_args(url_host(url)));
     cmd.args([
         "-I",
         "-s",
@@ -175,7 +190,7 @@ const DPI_UNSUP: [&str; 9] = [
     "ssl",
 ];
 
-/// One request of `Invoke-DpiSuite`: POST 64 KiB, ask for 64 KiB back.
+/// One request of `Invoke-DpiSuite`: POST 64 KiB, ask for 64 KiB back, by the uplink (`uplink::curl_args`).
 pub fn dpi_check(
     host: &str,
     kind: CheckKind,
@@ -183,6 +198,7 @@ pub fn dpi_check(
     cancel: Option<&AtomicBool>,
 ) -> DpiResult {
     let mut cmd = Command::new(CURL);
+    cmd.args(crate::uplink::curl_args(host));
     cmd.args(["--range", "0-65535", "-m", "5", "--connect-timeout", "3"])
         .args([
             "-w",
@@ -405,6 +421,15 @@ pub fn https_via(
     // The kind is only a label here: no TLS version is forced.
     let kind = CheckKind::Tls13;
     let mut cmd = Command::new(CURL);
+    // Direct means not through the hub's proxy: by the uplink, around a VPN's TUN. A pinned address needs no
+    // fake-ip help, only the interface.
+    if *via == Via::Direct {
+        let mut bind = crate::uplink::curl_args(host);
+        if ip.is_some() {
+            bind.truncate(2);
+        }
+        cmd.args(bind);
+    }
     cmd.args(https_args(host, ip, via));
     match exec::run(&mut cmd, Duration::from_secs(15), cancel) {
         Ok(out) => {

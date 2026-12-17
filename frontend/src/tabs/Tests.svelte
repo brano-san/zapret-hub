@@ -2,7 +2,7 @@
   import { commands, type RunSummary, type Score, type StrategyRow, type Suite, type TestRun } from "$lib/ipc/bindings";
   import { call } from "$lib/api";
   import { app, change, refreshLive } from "$lib/app.svelte";
-  import { defaultTestable, estimateMinutes, ms, runDate, runnable, tunPick, zapret2Name } from "$lib/format";
+  import { defaultTestable, estimateMinutes, localizeError, ms, runDate, runnable, tunPick, windivertStuck, zapret2Name } from "$lib/format";
   import { S } from "$lib/strings";
   import CopyButton from "../components/CopyButton.svelte";
   import RepeatsSelect from "../components/RepeatsSelect.svelte";
@@ -148,7 +148,10 @@
       <p class="muted">
         {S.tests.version(run.zapret2_version)}{#if run.canceled}{" · "}{S.tests.canceled}{/if}
       </p>
-      {#if run.restore_error}<pre class="bad">{run.restore_error}</pre>{/if}
+      {#if run.strategies.length > 0 && run.strategies.every((result) => windivertStuck(result.launch_error))}
+        <p class="bad">{S.tests.windivertStuck}</p>
+      {/if}
+      {#if run.restore_error}<pre class="bad">{localizeError(run.restore_error)}</pre>{/if}
       <div class="buttons">
         {#if first && first.launch_error === null}
           {@const best = zapret2Name(first.name) ?? first.name}
