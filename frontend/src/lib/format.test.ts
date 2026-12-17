@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Fix, Rule, StrategyResult } from "./ipc/bindings";
-import { cloneText, copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, runnable, tunMatch, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
+import { cloneText, copyStem, routeFieldText, hostGroup, optionalHost, faultText, fixApplies, fixText, fixWarnings, pathLabel, patternTitle, scoreWorks, defaultTestable, runnable, tunPick, blockSummary, bytes, programName, proxyLabel, routeDraft, routeSummary, viaLabel, circularFilter, desyncLabel, estimateMinutes, listChoices, mergeNote, variantLabel, latencySpread, latestPerSuite, localizeError, nameError, ownName, runDate, uniqueName, zapret2Name } from "./format";
 import { S } from "./strings";
 
 describe("blockSummary", () => {
@@ -61,13 +61,16 @@ describe("defaultTestable", () => {
   });
 });
 
-describe("tunMatch", () => {
-  it("shows every row, those without TUN or the -tun ones", () => {
-    const plain = { tun: false };
-    const tun = { tun: true };
-    expect([tunMatch(plain, "all"), tunMatch(tun, "all")]).toEqual([true, true]);
-    expect([tunMatch(plain, "plain"), tunMatch(tun, "plain")]).toEqual([true, false]);
-    expect([tunMatch(plain, "tun"), tunMatch(tun, "tun")]).toEqual([false, true]);
+describe("tunPick", () => {
+  it("picks only the strategies of one kind that parse", () => {
+    const rows = [
+      { name: "zapret2:general", error: null, tun: false },
+      { name: "zapret2:general-tun", error: null, tun: true },
+      { name: "zapret2:mine", error: null },
+      { name: "zapret2:broken-tun", error: "oops", tun: true },
+    ];
+    expect(tunPick(rows, false)).toEqual(["zapret2:general", "zapret2:mine"]);
+    expect(tunPick(rows, true)).toEqual(["zapret2:general-tun"]);
   });
 });
 

@@ -2,7 +2,7 @@
   import { commands, type RunSummary, type Score, type StrategyRow, type Suite, type TestRun } from "$lib/ipc/bindings";
   import { call } from "$lib/api";
   import { app, change, refreshLive } from "$lib/app.svelte";
-  import { defaultTestable, estimateMinutes, ms, runDate, runnable, tunMatch, zapret2Name, type TunFilter } from "$lib/format";
+  import { defaultTestable, estimateMinutes, ms, runDate, runnable, tunPick, zapret2Name } from "$lib/format";
   import { S } from "$lib/strings";
   import CopyButton from "../components/CopyButton.svelte";
   import RepeatsSelect from "../components/RepeatsSelect.svelte";
@@ -13,7 +13,6 @@
   let repeats = $state(1);
   let chosen = $state<string[]>([]);
   let search = $state("");
-  let tunFilter = $state<TunFilter>("all");
   let showGames = $state(false);
   let runs = $state<RunSummary[]>([]);
   let shown = $state<TestRun | null>(null);
@@ -38,15 +37,8 @@
     chosen = chosen.includes(name) ? chosen.filter((n) => n !== name) : [...chosen, name];
   }
 
-  /** The search matches the shown name, without the `zapret2:` prefix; the TUN filter keeps its kind. */
-  const match = (row: StrategyRow) =>
-    tunMatch(row, tunFilter) && (zapret2Name(row.name) ?? row.name).toLowerCase().includes(search.trim().toLowerCase());
-
-  const TUN_FILTERS: [TunFilter, string][] = [
-    ["all", S.tests.tunAll],
-    ["plain", S.tests.tunPlain],
-    ["tun", S.tests.tunOnly],
-  ];
+  /** The search matches the shown name, without the `zapret2:` prefix. */
+  const match = (row: StrategyRow) => (zapret2Name(row.name) ?? row.name).toLowerCase().includes(search.trim().toLowerCase());
 
   const suiteName = (value: Suite) => (value === "Standard" ? S.tests.standard : S.tests.dpi);
 
@@ -127,14 +119,10 @@
         <input class="search" bind:value={search} placeholder={S.tests.search} aria-label={S.tests.search} />
         <span class="muted">{S.tests.chosen(chosen.length, usable(rows).length)}</span>
       </div>
-      <div class="group" role="group" aria-label={S.tests.tunFilter}>
-        <span class="muted">{S.tests.tunFilter}</span>
-        {#each TUN_FILTERS as [value, label] (value)}
-          <button type="button" class:primary={tunFilter === value} aria-pressed={tunFilter === value} onclick={() => (tunFilter = value)}>
-            {label}
-          </button>
-        {/each}
-        <span class="muted">{tunFilter === "tun" ? S.tests.tunOnlyHint : tunFilter === "plain" ? S.tests.tunPlainHint : ""}</span>
+      <div class="group">
+        <span class="muted">{S.tests.tunPick}</span>
+        <button type="button" title={S.tests.tunPlainHint} onclick={() => (chosen = tunPick(rows, false))}>{S.tests.tunPlain}</button>
+        <button type="button" title={S.tests.tunOnlyHint} onclick={() => (chosen = tunPick(rows, true))}>{S.tests.tunOnly}</button>
       </div>
       <div class="choices">
         {#each rows.filter(match) as row (row.name)}

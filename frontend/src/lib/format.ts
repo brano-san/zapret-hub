@@ -51,11 +51,9 @@ export function defaultTestable(rows: { name: string; error: string | null; tun?
   return runnable(rows.filter((row) => !row.tun));
 }
 
-/** The Tests tab's quick filter: every strategy, those without the TUN exclusion, or the `-tun` ones. */
-export type TunFilter = "all" | "plain" | "tun";
-
-export function tunMatch(row: { tun?: boolean }, filter: TunFilter): boolean {
-  return filter === "all" || (filter === "tun") === !!row.tun;
+/** The Tests tab's quick picks: every strategy that parses of one kind, `-tun` ones (`tun`) or the rest, and nothing else. */
+export function tunPick(rows: { name: string; error: string | null; tun?: boolean }[], tun: boolean): string[] {
+  return runnable(rows.filter((row) => !!row.tun === tun));
 }
 
 /** `"%LISTS%list-general.txt"` → `list-general.txt`. */
